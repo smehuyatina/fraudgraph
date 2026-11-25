@@ -1,0 +1,36 @@
+services:
+  fraudgraph:
+    build: .
+    init: true
+    environment:
+      FG_HTTP_ADDR: 0.0.0.0:8080
+      FG_TCP_ADDR: 0.0.0.0:9090
+      FG_UDP_ADDR: 0.0.0.0:9091
+      FG_API_TOKEN: ${FG_API_TOKEN:?Set FG_API_TOKEN in .env}
+      FG_TCP_TOKEN: ${FG_TCP_TOKEN:?Set FG_TCP_TOKEN in .env}
+      FG_DATABASE_URL: ${FG_DATABASE_URL:-}
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:9090:9090"
+      - "127.0.0.1:9091:9091/udp"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+  postgres:
+    image: postgres:17-bookworm
+    profiles: [persistence]
+    environment:
+      POSTGRES_DB: fraudgraph
+      POSTGRES_USER: fraudgraph
+      POSTGRES_PASSWORD: ${FG_POSTGRES_PASSWORD:-}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fraudgraph -d fraudgraph"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+volumes:
+  database:

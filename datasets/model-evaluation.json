@@ -1,0 +1,85 @@
+{
+  "dataset": {
+    "name": "demo-transactions.json",
+    "synthetic": true,
+    "sha256": "9fa383d86849967e6b4e97a593421a525d60a4b89a733869b7c7acd1f53e8e54",
+    "records": 800,
+    "train": 480,
+    "calibration": 160,
+    "holdout": 160,
+    "holdout_positive": 48,
+    "split": "Chronological 60% / 20% / 20% with timestamp ties kept together",
+    "label": "Synthetic scenario events are positive, individual transfers from normal behavior are negative"
+  },
+  "features": [
+    "log_amount_minor",
+    "log_prior_mean_same_currency",
+    "relative_amount_deviation",
+    "outgoing_5s",
+    "incoming_5s",
+    "outgoing_incoming_ratio",
+    "unique_counterparties",
+    "directed_degree",
+    "log_seconds_since_last_outgoing",
+    "cross_border"
+  ],
+  "models": [
+    {
+      "name": "Isolation Forest",
+      "threshold": 0.5650565694593715,
+      "precision": 0.6666666666666666,
+      "recall": 0.3333333333333333,
+      "f1": 0.4444444444444444,
+      "confusion_matrix": [
+        [
+          104,
+          8
+        ],
+        [
+          32,
+          16
+        ]
+      ],
+      "pr_auc": 0.6241698286825349,
+      "false_positive_rate": 0.07142857142857142,
+      "detection_latency_ms": {
+        "p50": 3.1482705,
+        "p95": 3.2710705499999997
+      }
+    },
+    {
+      "name": "Robust statistical baseline",
+      "threshold": 10.25225954404424,
+      "precision": 0.8,
+      "recall": 0.3333333333333333,
+      "f1": 0.47058823529411764,
+      "confusion_matrix": [
+        [
+          108,
+          4
+        ],
+        [
+          32,
+          16
+        ]
+      ],
+      "pr_auc": 0.7792524353036332,
+      "false_positive_rate": 0.03571428571428571,
+      "detection_latency_ms": {
+        "p50": 0.006084,
+        "p95": 0.007421149999999999
+      }
+    }
+  ],
+  "environment": {
+    "python": "3.13.15",
+    "platform": "arm64",
+    "scikit_learn": "1.9.1"
+  },
+  "limitations": [
+    "Synthetic performance is sensitive to generator design and class prevalence.",
+    "Account identities may recur across periods. The test measures later events in the same simulated network.",
+    "Latency covers local feature computation and single-event model scoring. Transport and online graph processing are outside this measurement.",
+    "These offline anomaly models do not change deterministic risk scores."
+  ]
+}
