@@ -8,7 +8,7 @@ Requires Go **1.27.4 or later**, Node **24** with npm and macOS or Linux. Use th
 
 ```sh
 (cd frontend && npm ci && npm run build)
-./scripts/run-local.sh
+bash scripts/run-local.sh
 ```
 
 Open [the console](http://127.0.0.1:8080). Under **Simulation**, choose **Load demo data** for 800 reproducible synthetic events, or start a live run and watch **Overview** and **Network monitor** update. On a fresh start the in-memory dataset is empty.
