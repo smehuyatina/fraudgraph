@@ -14,4 +14,6 @@ Key risks are late event ordering, duplicate retries, resource exhaustion, curre
 
 `api.Server` builds an immutable analytical view from a processor revision. `graph.Graph` provides directed indexes and topology. `detection.Analyze` produces event-time evidence. `risk.Calculate` combines grouped, weighted contributions. React fetches these bounded views and listens for WebSocket revisions and network samples. The Python process generates a report artifact with a chronological split and serves it read-only if needed. Ollama tool selection and its structured report emphasis are optional and account-scoped.
 
+The React console drives its typography, spacing, geometry and surfaces from CSS tokens. Vite packages the licensed WOFF2 assets with the same-origin frontend. The transaction table reflects the sort order selected through the API, including descending amounts within each currency group. Recharts draws the transaction series and Cytoscape renders the interactive view of the bounded graph snapshot.
+
 See [the networking protocol](docs/networking.md) for frame and sequence details.

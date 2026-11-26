@@ -20,6 +20,7 @@ The primary acceptance path is TCP input → deduplicated Go processing → dire
 | 14 Integration testing and benchmarking | HIGH · Cross-component and load verification | backend tests, scripts, frontend tests, CI · 09–13 | Race, socket, browser and measured benchmark results |
 | 15 Security and architecture audit | MAX · Trust boundaries and resource bounds | docs/security.md and affected code · 14 | Audit controls and disclose remaining gaps |
 | 16 Documentation and demonstration | MEDIUM · Runnable instructions and reproducible demo | README, docs, datasets · 14–15 | Installation, protocol, API, algorithms and five-minute demo |
+| 17 Institutional workstation refinement | MEDIUM · Shared visual tokens and presentation changes | Frontend styles, shared UI and analytical views · 16, existing React/Recharts/Cytoscape, local OFL fonts | Square panels, compact analytical tables and controls, locally loaded typography, browser and Go regression checks |
 
 ## Phase results
 
@@ -45,6 +46,12 @@ The primary acceptance path is TCP input → deduplicated Go processing → dire
 - Post-MVP Compose verification complete (MEDIUM, one agent). Built and ran the repository stack on Docker Engine 29.10.1, Linux ARM64. One TCP event survived restart of FraudGraph and subsequent recreation of both containers on the named PostgreSQL volume. Verified exact API fields, one database row, duplicate ACKs and recovery of a UDP sequence gap. Next: live tool-assisted Ollama verification (MEDIUM).
 
 - Post-MVP live Ollama verification complete (MEDIUM, one agent). The initial live model call supplied an account argument and fell back as designed. Updated the selection prompt to keep the server-owned account out of the prompt and require empty arguments. Verified `ollama_assisted`, exact risk tool evidence, Chromium rendering, and deterministic output after the isolated Ollama daemon stopped. Next: run the GitHub Actions workflow on a configured remote (MEDIUM).
+
+- 17 complete (MEDIUM, one agent). Local Plex and Source Serif 4 loaded in the production console. Passed the build, both Playwright tests and the Go race suite. Chromium verified 32 px transaction rows, sticky headers, sort indicators, keyboard focus and eight views from 360 px to 1440 px. Fixed clipped chart timestamps and transient chart overflow during resizing. Wide tables scroll within their panels, and dense graph labels can overlap at fit zoom. See [verification](docs/verification.md#institutional-workstation-verification). Next: verify the GitHub Actions workflow on the configured remote (MEDIUM).
+
+- GitHub CI baseline complete (MEDIUM, one agent). Added the workflow to `main` at `583d23d`. The [hosted run](https://github.com/smehuyatina/fraudgraph/actions/runs/45825783809) passed `integration` and `evaluation`. Imported the verified Git bundle and linked local `main` to `origin/main` with all 84 working files preserved. Restarted the local demo and verified HTTP 200, 800 synthetic transactions and 127 active accounts. Direct Git access requires terminal authentication.
+
+- Workstation publication checks (MEDIUM, one agent). Re-ran `npm run build`, both Playwright tests, `go vet ./...` and `go test -race -count=1 ./...` on macOS ARM64. All passed. The release acceptance checks are the hosted `integration` and `evaluation` jobs for the [workstation commit on main](https://github.com/smehuyatina/fraudgraph/actions/workflows/ci.yml?query=branch%3Amain).
 
 ## Future work
 

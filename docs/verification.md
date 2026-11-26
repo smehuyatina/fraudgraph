@@ -12,7 +12,7 @@ Native environment: macOS ARM64, Apple M4, 10 logical cores, 24 GiB RAM, Go 1.27
 | `docker compose --profile persistence config -q` | Passed with local test tokens. The stack was also built and run under Docker Engine on Linux ARM64 (see below). |
 | Network demonstration | TCP returned accepted and duplicate for the same ID. UDP sequence 1, 3, 2 created and recovered one gap. The live app then loaded 800 demo events. |
 | Dependency checks | Patched govulncheck, npm audit and pip-audit reported no known vulnerabilities. |
-| GitHub Actions | Workflow added. No remote workflow run was observed. |
+| GitHub Actions | Both hosted jobs passed on 2026-11-26. See the CI follow-up below. |
 
 ## Benchmarks
 
@@ -80,3 +80,29 @@ On 2026-11-25, tested with Ollama 0.40.16 and `qwen3:1.7b` on Apple M4 using Met
 | Go checks | `go vet ./...` and `go test -race -count=1 ./...` passed. The suite verifies scope and output validation with a test double. |
 
 The model was installed with `OLLAMA_HOST=127.0.0.1:11435 ollama pull qwen3:1.7b`. The instance used `FG_OLLAMA_MODEL=qwen3:1.7b` and `FG_OLLAMA_URL=http://127.0.0.1:11435`. For default loopback setup see [the agent guide](../ai-agent/README.md).
+
+## Institutional workstation verification
+
+On 2026-11-25, ran the production frontend on macOS 27.0.1 ARM64 with the native Go 1.27.4 service, Node 24.22.3, npm 11.19.1 and Chromium 159.0.8154.6 through Playwright 1.65.1.
+
+| Command or check | Observed result |
+| --- | --- |
+| `npm run build` in `frontend/` | TypeScript and Vite build passed. Vite reported the Lucide module-level directive warnings. |
+| `npm test` in `frontend/` | Both Chromium tests passed in 7.7 s against the built frontend and native Go service. Covered 800 synthetic events imported through TCP, WebSocket revisions, graph selection and zoom, deterministic investigation, alert status, telemetry, model evaluation and simulation controls. |
+| `go vet ./...` and `go test -race -count=1 ./...` in `backend/` | Both passed on the standalone Go setup. |
+| `FG_HTTP_ADDR=127.0.0.1:18480 FG_TCP_ADDR=127.0.0.1:19490 FG_UDP_ADDR=127.0.0.1:19491 ./scripts/run-local.sh` with a focused Playwright probe | Inspected eight views at 1440, 390 and 360 px, including empty and populated overview states. Measured 32 px transaction rows and verified sticky headers, right-aligned amounts, all three sort indicators, keyboard focus, square surfaces and 2 px chart tooltips. All five WOFF2 files loaded from the service. No outbound requests or page errors were observed in the desktop probe. |
+
+The first responsive probe found clipped chart timestamps and temporary horizontal overflow at 360 px when resizing. The final build passed after adjusting the chart margins and clipping the plot container during resize. Tables retain internal horizontal scrolling on narrow screens. Large graph neighborhoods can still have overlapping labels at fit zoom.
+
+The five unmodified WOFF2 files total 160,144 bytes. The three Sans weights came from IBM’s `@ibm/plex-sans@2.0.0`, Mono came from `@ibm/plex-mono@2.5.0`, and Source Serif 4 came from Adobe’s `4.005R` WOFF2 release. The bundled notices identify both licenses as SIL OFL 1.1. [IBM Plex](https://github.com/IBM/plex) · [Adobe Source Serif 4](https://github.com/adobe-fonts/source-serif/releases/tag/4.005R)
+
+
+## GitHub CI follow-up
+
+The private repository's browser upload created commit `4f2df22` on 2026-11-25 and skipped the workflow directory. The workflow was added on 2026-11-26 at `583d23d`. GitHub's Ubuntu runners completed `integration` in 2m11s and `evaluation` in 29s. Integration ran Go vet, Go race tests with PostgreSQL 17, the production frontend build and Chromium smoke tests. Evaluation ran the Python tests and generated the synthetic evaluation report. [GitHub Actions run](https://github.com/smehuyatina/fraudgraph/actions/runs/45825783809)
+
+In an isolated copy on macOS ARM64, `actionlint` 1.7.12 accepted `.github/workflows/ci.yml`. Go vet and race tests with a disposable PostgreSQL instance passed, as did a clean npm install, the frontend build and two Playwright tests. Python's unit test and evaluation script also completed successfully.
+
+On 2026-11-26, `git bundle verify` accepted the exported history. Local `HEAD` and `@{upstream}` both resolved to `583d23d` after the import. A before-and-after check matched SHA-256 digests and file modes for 84 working files. The non-interactive command `git ls-remote --exit-code origin refs/heads/main` failed because the terminal lacked GitHub credentials.
+
+On macOS ARM64, `./scripts/run-local.sh` launched the console with empty `FG_DATABASE_URL` and loopback HTTP, TCP and UDP listeners on ports 8080, 9090 and 9091. After fixture import, `curl` verified HTTP 200 for the console, `{"status":"ok"}` from `/healthz`, and 800 transactions and 127 active accounts from `/api/v1/metrics`.

@@ -46,15 +46,15 @@ function App() {
   const key = view + '/' + id
   return <div className="app">
     <aside className="sidebar">
-      <a className="brand" href="#overview"><span className="brand-icon"><Boxes size={23} strokeWidth={1.7} /></span><span>Fraud<span className="brand-accent">Graph</span><small>Investigation console</small></span></a>
+      <a className="brand" href="#overview"><span className="brand-icon"><Boxes size={18} strokeWidth={1.7} /></span><span>FraudGraph<small>Investigation console</small></span></a>
       <nav aria-label="Primary">{navigation.map(group => <div className="nav-group" key={group.name}><p>{group.name}</p>
-        {group.links.map(([href, label, Icon]) => <a href={'#' + href} key={href} className={href === view ? 'selected' : ''} aria-current={href === view ? 'page' : undefined}><Icon size={17} strokeWidth={1.75} />{label}</a>)}
+        {group.links.map(([href, label, Icon]) => <a href={'#' + href} key={href} className={href === view ? 'selected' : ''} aria-current={href === view ? 'page' : undefined}><Icon size={15} strokeWidth={1.75} />{label}</a>)}
       </div>)}</nav>
       <div className="sidebar-footer"><span className="sandbox-icon"><FlaskConical size={15} /></span><div><b>Demo workspace</b><small>Synthetic data</small></div></div>
     </aside>
     <div className="workspace">
       <div className="topbar"><div className="breadcrumb"><span>Workspace</span><span>/</span><b>{name}</b></div>
-        <div className="actions"><span className={'live-tag ' + (live ? 'on' : '')}><i />{live ? 'Live connection' : 'Connecting'}</span><button className="icon-button" aria-label="API access" title="API access" onClick={() => setAccessOpen(value => !value)}><KeyRound size={17} /></button></div>
+        <div className="actions"><span className={'live-tag ' + (live ? 'on' : '')}><i />{live ? 'Live connection' : 'Connecting'}</span><button className="icon-button" aria-label="API access" title="API access" onClick={() => setAccessOpen(value => !value)}><KeyRound size={15} /></button></div>
       </div>
       {accessOpen && <form className="access-popover panel" onSubmit={e => { e.preventDefault(); setToken(secret); setAuth(n => n + 1); setSecret(''); setAccessOpen(false) }}>
         <div className="actions"><strong>API access</strong><button type="button" className="icon-button" aria-label="Close API access" onClick={() => setAccessOpen(false)}><X size={16} /></button></div>

@@ -1,19 +1,19 @@
 import type { ReactNode } from 'react'
-import { TriangleAlert, ChevronLeft, ChevronRight, Inbox } from 'lucide-react'
+import { ArrowDown, ChevronLeft, ChevronRight, Inbox, ListOrdered, TriangleAlert } from 'lucide-react'
 import { clock, dateTime, human, integer, money } from '../services/api'
 import type { Finding, Level, Transaction } from '../types'
 
 export function Panel({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <section className={'panel ' + className}>{children}</section>
 }
-export function PanelHeader({ title, detail, action }: { title: string; detail?: string; action?: ReactNode }) {
-  return <div className="panel-header"><div><h2>{title}</h2>{detail && <p>{detail}</p>}</div>{action}</div>
+export function PanelHeader({ title, detail, action, className = '' }: { title: string; detail?: ReactNode; action?: ReactNode; className?: string }) {
+  return <div className={'panel-header ' + className}><div><h2>{title}</h2>{detail && <p>{detail}</p>}</div>{action}</div>
 }
-export function Heading({ title, subtitle, actions }: { title: string; subtitle: string; actions?: ReactNode }) {
-  return <header className="page-heading"><div><h1>{title}</h1><p>{subtitle}</p></div>{actions && <div className="actions">{actions}</div>}</header>
+export function Heading({ title, subtitle, actions, research = false }: { title: string; subtitle: ReactNode; actions?: ReactNode; research?: boolean }) {
+  return <header className={research ? 'page-heading research-heading' : 'page-heading'}><div><h1>{title}</h1><p>{subtitle}</p></div>{actions && <div className="actions">{actions}</div>}</header>
 }
-export function Pill({ level }: { level: Level }) {
-  return <span className={'pill ' + level.toLowerCase()}><span />{level.toLowerCase()}</span>
+export function Severity({ level }: { level: Level }) {
+  return <span className={'severity ' + level.toLowerCase()}><i aria-hidden="true" />{level.toLowerCase()}</span>
 }
 export function Empty({ children, icon = true }: { children: ReactNode; icon?: boolean }) {
   return <div className="empty">{icon && <Inbox size={20} aria-hidden />}{children}</div>
@@ -27,13 +27,25 @@ export function Pagination({ offset, total, limit, onChange }: { offset: number;
     <button className="icon-button" aria-label="Next page" disabled={offset + limit >= total} onClick={() => onChange(offset + limit)}><ChevronRight size={16} /></button></div>
   </div>
 }
-export function TxTable({ rows, detailed = false }: { rows: Transaction[]; detailed?: boolean }) {
+export type TransactionSort = 'time' | 'amount' | 'risk'
+
+export function TxTable({ rows, detailed = false, sort = 'time' }: { rows: Transaction[]; detailed?: boolean; sort?: TransactionSort }) {
   if (!rows.length) return <Empty>No transactions in this view.</Empty>
-  return <div className="table-scroll"><table><thead><tr><th>Time <small>UTC</small></th>{detailed && <th>Transaction ID</th>}<th>Sender</th><th>Receiver</th><th className="numeric">Amount</th><th>Risk level</th>{detailed && <th>Status</th>}</tr></thead>
+  return <div className={detailed ? 'table-scroll stream-table' : 'table-scroll'} role="region" aria-label="Transaction records" tabIndex={0}><table><thead><tr>
+    <th scope="col" aria-sort={sort === 'time' ? 'descending' : undefined}>Time <small>UTC</small>{sort === 'time' && <ArrowDown className="sort-indicator" size={12} aria-hidden="true" />}</th>
+    {detailed && <th scope="col">Transaction ID</th>}<th scope="col">Sender</th><th scope="col">Receiver</th>
+    <th scope="col" className="numeric" aria-sort={sort === 'amount' ? 'other' : undefined} title={sort === 'amount' ? 'Grouped by currency, highest amount first' : undefined}>
+      Amount{sort === 'amount' && <ListOrdered className="sort-indicator" size={12} aria-hidden="true" />}
+    </th>
+    <th scope="col" aria-sort={sort === 'risk' ? 'descending' : undefined} title={sort === 'risk' ? 'Highest heuristic risk score first' : undefined}>
+      Risk level{sort === 'risk' && <ArrowDown className="sort-indicator" size={12} aria-hidden="true" />}
+    </th>
+    {detailed && <th scope="col">Status</th>}
+    </tr></thead>
     <tbody>{rows.map(tx => <tr key={tx.id}><td><time className="mono" dateTime={tx.timestamp} title={dateTime(tx.timestamp)}>{clock(tx.timestamp)}</time></td>
       {detailed && <td><a className="mono" href={'#transactions/' + tx.id}>{tx.id}</a></td>}
       <td><a className="mono" href={'#accounts/' + tx.sender}>{tx.sender}</a></td><td><a className="mono" href={'#accounts/' + tx.receiver}>{tx.receiver}</a></td>
-      <td className="numeric mono">{money(tx.amount_minor, tx.currency)} <small>{tx.currency}</small></td><td><Pill level={tx.risk_level} /></td>{detailed && <td className="status-cell">{tx.status}</td>}</tr>)}</tbody></table></div>
+      <td className="numeric mono">{money(tx.amount_minor, tx.currency)} <small>{tx.currency}</small></td><td><Severity level={tx.risk_level} /></td>{detailed && <td className="status-cell">{tx.status}</td>}</tr>)}</tbody></table></div>
 }
 export function Evidence({ finding }: { finding: Finding }) {
   return <div className="evidence">
