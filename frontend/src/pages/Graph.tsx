@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import cytoscape, { type Core, type ElementDefinition } from 'cytoscape'
 import { Crosshair, Focus, Minus, Network, Plus, RotateCw, Search } from 'lucide-react'
-import { Empty, Heading, Panel, PanelHeader, Pill, Problem } from '../components/ui'
+import { Empty, Heading, Panel, PanelHeader, Problem, Severity } from '../components/ui'
 import { useData } from '../hooks/useData'
 import { colors, dateTime, human, levels, money, query } from '../services/api'
 import type { GraphData, GraphNode, Transaction } from '../types'
 
 type Selection = { type: 'account'; value: GraphNode } | { type: 'transaction'; value: Transaction }
-const communities = ['#9c91dd', '#65a3a3', '#729fcd', '#ca92ac', '#a5a769', '#c59772']
+const communities = ['#6c6387', '#48776f', '#517eab', '#93617e', '#6c7948', '#9a6948']
+const evidenceColor = '#99613c'
 const communityColor = (label: string) => communities[Array.from(label).reduce((sum, char) => (31 * sum + char.charCodeAt(0)) % communities.length, 0)]
 const amountSize = (minor: number) => Math.min(5, .8 + Math.log10(Math.max(1, minor)) / 1.6)
 
@@ -32,7 +33,7 @@ export default function Graph({ id, version }: { id: string; version: string }) 
     if (!canvas.current || !data?.nodes.length) return
     const elements: ElementDefinition[] = [
       ...data.nodes.map(node => ({
-        data: { id: 'node:' + node.id, label: node.id, info: node, color: colors[node.risk.level], border: cluster ? communityColor(node.community) : '#20232d', size: Math.min(38, 16 + node.counterparties / 2) },
+        data: { id: 'node:' + node.id, label: node.id, info: node, color: colors[node.risk.level], border: cluster ? communityColor(node.community) : '#3a5367', size: Math.min(38, 16 + node.counterparties / 2) },
         classes: node.id === focus ? 'anchor' : '',
       })),
       ...data.edges.map(edge => ({
@@ -43,11 +44,11 @@ export default function Graph({ id, version }: { id: string; version: string }) 
     const cy = cytoscape({
       container: canvas.current, elements, minZoom: .2, maxZoom: 4, wheelSensitivity: .5,
       style: [
-        { selector: 'node', style: { 'background-color': 'data(color)', 'border-color': 'data(border)', 'border-width': cluster ? 4 : 2, width: 'data(size)', height: 'data(size)', label: 'data(label)', color: '#dbd9e9', 'font-size': 9, 'text-margin-y': 5, 'text-valign': 'bottom', 'text-outline-color': '#11141c', 'text-outline-width': 2 } },
-        { selector: 'node.anchor, node:selected', style: { 'border-width': 4, 'border-color': '#dfd4fe', 'font-size': 12 } },
-        { selector: 'edge', style: { 'curve-style': 'bezier', 'line-color': '#4b5062', 'target-arrow-color': '#686d82', 'target-arrow-shape': 'triangle', width: 'data(width)', opacity: .6, 'arrow-scale': .82 } },
-        { selector: 'edge.flagged', style: { 'line-color': '#b47e64', 'target-arrow-color': '#e6a36d', opacity: .85 } },
-        { selector: 'edge:selected', style: { opacity: 1, 'line-color': '#bfafff', 'target-arrow-color': '#bfafff', label: 'data(label)', 'font-size': 11, color: '#f2e9ff', 'text-outline-width': 3, 'text-outline-color': '#101218' } },
+        { selector: 'node', style: { 'background-color': 'data(color)', 'border-color': 'data(border)', 'border-width': cluster ? 4 : 2, width: 'data(size)', height: 'data(size)', label: 'data(label)', color: '#172a3c', 'font-family': 'IBM Plex Mono, monospace', 'font-size': 10, 'text-margin-y': 5, 'text-valign': 'bottom', 'text-outline-color': '#f5f7f9', 'text-outline-width': 2 } },
+        { selector: 'node.anchor, node:selected', style: { 'border-width': 4, 'border-color': '#1c3c5b', 'font-size': 12 } },
+        { selector: 'edge', style: { 'curve-style': 'bezier', 'line-color': '#8293a3', 'target-arrow-color': '#62788b', 'target-arrow-shape': 'triangle', width: 'data(width)', opacity: .6, 'arrow-scale': .82 } },
+        { selector: 'edge.flagged', style: { 'line-color': evidenceColor, 'target-arrow-color': evidenceColor, opacity: .85 } },
+        { selector: 'edge:selected', style: { opacity: 1, 'line-color': '#254e73', 'target-arrow-color': '#254e73', label: 'data(label)', 'font-size': 11, color: '#172a3c', 'font-family': 'IBM Plex Mono, monospace', 'text-outline-width': 2, 'text-outline-color': '#f5f7f9' } },
       ],
       layout: { name: 'cose', animate: false, padding: 44, idealEdgeLength: 76, nodeRepulsion: 6500, numIter: 450 },
     })
@@ -97,13 +98,13 @@ export default function Graph({ id, version }: { id: string; version: string }) 
         <aside className="graph-inspector">
           <h3>Selection</h3>
           {selection?.type === 'account' ? <div>
-            <div className="graph-selection"><b className="mono">{selection.value.id}</b><Pill level={selection.value.risk.level} /></div>
+            <div className="graph-selection"><b className="mono">{selection.value.id}</b><Severity level={selection.value.risk.level} /></div>
             <dl className="facts"><div><dt>Risk</dt><dd>{selection.value.risk.points} / 100</dd></div><div><dt>Counterparties</dt><dd>{selection.value.counterparties}</dd></div><div><dt>Degree</dt><dd>{selection.value.degree.toFixed(3)}</dd></div><div><dt>PageRank</dt><dd>{selection.value.page_rank.toFixed(4)}</dd></div></dl>
             <p className="muted graph-community">Community · {selection.value.community}</p>
             <a className="button primary" href={'#accounts/' + selection.value.id}>Investigate account</a>
           </div> : selection?.type === 'transaction' ? <div>
-            <div className="graph-selection"><b>{money(selection.value.amount_minor, selection.value.currency)}</b><Pill level={selection.value.risk_level} /></div>
-            <small>{dateTime(selection.value.timestamp)}</small>
+            <div className="graph-selection"><b className="mono">{money(selection.value.amount_minor, selection.value.currency)}</b><Severity level={selection.value.risk_level} /></div>
+            <time dateTime={selection.value.timestamp}>{dateTime(selection.value.timestamp)}</time>
             <dl className="facts"><div><dt>Sender</dt><dd>{selection.value.sender}</dd></div><div><dt>Receiver</dt><dd>{selection.value.receiver}</dd></div></dl>
             <div className="chips">{selection.value.alert_ids?.map(a => <a key={a} className="chip mono" href={'#alerts/' + a}>Alert {a.slice(0, 8)}</a>)}</div>
             <a className="button primary" href={'#transactions/' + selection.value.id}>Inspect transaction</a>
@@ -119,7 +120,7 @@ export default function Graph({ id, version }: { id: string; version: string }) 
           }}><option value="">Choose an account</option>{data.nodes.map(node => <option key={node.id}>{node.id}</option>)}</select></label> : null}
         </aside>
       </div>
-      <div className="chart-legend graph-legend">{levels.map(level => <span key={level}><i className="legend-dot" style={{ background: colors[level] }} />{human(level).toLowerCase()}</span>)}<span><i className="legend-dot orange" />Evidence edge</span></div>
+      <div className="chart-legend graph-legend">{levels.map(level => <span key={level}><i className="legend-mark" style={{ background: colors[level] }} />{human(level).toLowerCase()}</span>)}<span><i className="legend-mark line" style={{ background: evidenceColor }} />Evidence edge</span></div>
     </Panel>
   </>
 }

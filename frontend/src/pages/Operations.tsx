@@ -90,7 +90,7 @@ export function Network({ data, version }: { data?: NetworkStats; version: strin
   return <><Heading title="Network monitor" subtitle="Inspect financial delivery and sequence-based telemetry from the running service." /><Problem error={fallback.error} />
     <div className="split">{groups.map(({ name, detail, icon: Icon, items }) => <Panel key={name}><PanelHeader title={name} detail={detail} action={<span className="stat-icon"><Icon size={18} /></span>} />
       <div className="panel-body"><dl className="facts">{items.map(([label, value]) => <div key={label}><dt>{label}</dt><dd className="mono">{value}</dd></div>)}</dl></div></Panel>)}</div>
-    <Panel><PanelHeader title="Processing activity" detail={last ? 'Last telemetry · ' + dateTime(last) : 'Waiting for telemetry'} action={<span className={'chip ' + (healthy ? 'active-chip' : '')}><Activity size={14} />{healthy ? 'Healthy' : 'Awaiting heartbeat'}</span>} />
+    <Panel><PanelHeader title="Processing activity" detail={last ? <>Last telemetry · <time dateTime={last}>{dateTime(last)}</time></> : 'Waiting for telemetry'} action={<span className={'chip ' + (healthy ? 'active-chip' : '')}><Activity size={14} />{healthy ? 'Healthy' : 'Awaiting heartbeat'}</span>} />
       <div className="panel-body"><dl className="facts"><div><dt><Gauge size={14} /> Transactions per second</dt><dd className="mono">{n?.transactions_per_second.toFixed(2) ?? '—'}</dd></div>
         <div><dt>Average processing latency</dt><dd className="mono">{n ? n.processing_latency_ms.toFixed(3) + ' ms' : '—'}</dd></div>
         <div><dt>Active workers</dt><dd className="mono">{format(n?.active_workers)}</dd></div><div><dt>Queued events</dt><dd className="mono">{format(n?.queued)}</dd></div></dl></div>
