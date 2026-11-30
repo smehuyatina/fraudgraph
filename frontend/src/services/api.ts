@@ -21,10 +21,11 @@ export class APIError extends Error {
   }
 }
 
-export async function api<T>(path: string, options?: RequestInit): Promise<T> {
+export async function api<T>(path: string, options?: RequestInit, format?: 'text'): Promise<T> {
   const headers = new Headers(options?.headers)
   if (token) headers.set('Authorization', 'Bearer ' + token)
   const response = await fetch('/api/v1' + path, { ...options, headers })
+  if (response.ok && format === 'text') return await response.text() as T
   const body = await response.json().catch(() => ({}))
   if (!response.ok) throw new APIError(body.error || 'Request failed (' + response.status + ')', response.status)
   return body as T

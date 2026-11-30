@@ -27,3 +27,5 @@ export type SimulationState = { status: string; sent: number; config: Simulation
 export type Investigation = { mode: string; account: Account; evidence: Finding[]; summary: string; tool_calls?: { name: string; evidence: unknown }[]; limitations?: string[] }
 export type GraphNode = Account & { community: string; degree: number; page_rank: number }
 export type GraphData = { nodes: GraphNode[]; edges: Transaction[]; total_accounts: number; revision: number; as_of: string }
+export type TraceOrder = 'directed' | 'chronological'
+export type TraceRequest = { source: string; target: string; order: TraceOrder }

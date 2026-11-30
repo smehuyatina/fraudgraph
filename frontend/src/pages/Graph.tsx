@@ -1,126 +1,398 @@
-import { useEffect, useRef, useState } from 'react'
-import cytoscape, { type Core, type ElementDefinition } from 'cytoscape'
-import { Crosshair, Focus, Minus, Network, Plus, RotateCw, Search } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import cytoscape, { type CollectionReturnValue, type Core, type ElementDefinition } from 'cytoscape'
+import { ArrowLeft, ArrowRight, Crosshair, Focus, Link, Minus, Network, Plus, RotateCw, Search, X } from 'lucide-react'
 import { Empty, Heading, Panel, PanelHeader, Problem, Severity } from '../components/ui'
 import { useData } from '../hooks/useData'
-import { colors, dateTime, human, levels, money, query } from '../services/api'
-import type { GraphData, GraphNode, Transaction } from '../types'
+import { dateTime, human, integer, levels, money, query } from '../services/api'
+import { exportGraphPath } from '../services/graphPathExport'
+import type { GraphData, GraphNode, TraceRequest, Transaction } from '../types'
+import { findChronologicalPath, findTransferPath, GraphTrace } from './GraphTrace'
 
-type Selection = { type: 'account'; value: GraphNode } | { type: 'transaction'; value: Transaction }
-const communities = ['#6c6387', '#48776f', '#517eab', '#93617e', '#6c7948', '#9a6948']
-const evidenceColor = '#99613c'
+const communities = ['#b59af1', '#79bdb2', '#809fe0', '#cc92b8', '#a8b477', '#d49b7d']
+const graphColors = { LOW: '#828796', MEDIUM: '#89a9d6', HIGH: '#e2aa73', CRITICAL: '#ef8697' }
+const accent = '#ad98f2'
+const evidenceColor = '#e3a879'
+const pathColor = '#8cd9e9'
+const historyLimit = 80
+const nodeKey = (id: string) => 'node:' + id
+const edgeKey = (id: string) => 'edge:' + id
 const communityColor = (label: string) => communities[Array.from(label).reduce((sum, char) => (31 * sum + char.charCodeAt(0)) % communities.length, 0)]
-const amountSize = (minor: number) => Math.min(5, .8 + Math.log10(Math.max(1, minor)) / 1.6)
 
-export default function Graph({ id, version }: { id: string; version: string }) {
-  const [focus, setFocus] = useState(id)
-  const [draft, setDraft] = useState(id)
-  const [since, setSince] = useState('')
-  const [until, setUntil] = useState('')
-  const [display, setDisplay] = useState({ since: '', until: '' })
+type GraphView = { focus: string; since: string; until: string; selectionKey: string; trace?: TraceRequest }
+type GraphHistory = { entries: GraphView[]; index: number }
+
+function linkedView(id: string, search: string): GraphView {
+  const params = new URLSearchParams(search)
+  const identifier = (value: string) => /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(value) ? value : ''
+  const readTime = (key: string) => {
+    const value = params.get(key) ?? ''
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/.test(value)) return ''
+    const date = new Date(value + 'Z')
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 16) === value.slice(0, 16) ? value : ''
+  }
+  const from = readTime('from')
+  const to = readTime('to')
+  const reversed = !!from && !!to && Date.parse(from + 'Z') > Date.parse(to + 'Z')
+  const account = identifier(params.get('account') ?? '')
+  const transfer = identifier(params.get('transfer') ?? '')
+  const source = identifier(params.get('pathFrom') ?? '')
+  const target = identifier(params.get('pathTo') ?? '')
+  const order = params.get('pathOrder') ?? 'directed'
+  return {
+    focus: identifier(params.get('focus') ?? id),
+    since: reversed ? '' : from,
+    until: reversed ? '' : to,
+    selectionKey: transfer ? edgeKey(transfer) : account ? nodeKey(account) : '',
+    trace: source && target && source !== target && (order === 'directed' || order === 'chronological')
+      ? { source, target, order }
+      : undefined,
+  }
+}
+
+function viewLink({ focus, since, until, selectionKey, trace }: GraphView) {
+  const url = new URL(location.href)
+  url.search = ''
+  url.username = ''
+  url.password = ''
+  const filters = query({
+    focus, from: since, to: until,
+    account: selectionKey.startsWith('node:') ? selectionKey.slice(5) : '',
+    transfer: selectionKey.startsWith('edge:') ? selectionKey.slice(5) : '',
+    pathFrom: trace?.source, pathTo: trace?.target, pathOrder: trace?.order,
+  })
+  url.hash = filters === '?' ? 'graph' : 'graph' + filters
+  return url.href
+}
+
+function fitGraph(cy: Core, elements?: CollectionReturnValue) {
+  cy.fit(elements, 42)
+  if (cy.zoom() > 1.65) {
+    cy.zoom(1.65)
+    cy.center(elements)
+  }
+}
+
+function transferElements(transfers: Transaction[]): ElementDefinition[] {
+  const pairs = new Map<string, Transaction[]>()
+  for (const transfer of transfers) {
+    const pair = JSON.stringify([transfer.sender, transfer.receiver].sort())
+    const edges = pairs.get(pair) ?? []
+    edges.push(transfer)
+    pairs.set(pair, edges)
+  }
+  return Array.from(pairs.values()).flatMap(edges => edges.map((edge, index) => {
+    const loop = edge.sender === edge.receiver
+    const step = Math.min(20, 96 / Math.max(1, edges.length - 1))
+    const lane = (index - (edges.length - 1) / 2) * step * (edge.sender <= edge.receiver ? 1 : -1)
+    const classes = [loop ? 'loop' : 'connection', index === 0 && !loop ? 'layout-link' : '', edge.alert_ids?.length ? 'flagged' : '']
+    return {
+      data: { id: edgeKey(edge.id), source: nodeKey(edge.sender), target: nodeKey(edge.receiver), lane,
+        loopStep: Math.min(12, 80 / edges.length), label: money(edge.amount_minor, edge.currency) },
+      classes: classes.filter(Boolean).join(' '),
+    }
+  }))
+}
+
+function AccountDetails({ account, transfers, onSelect, onFocus }: {
+  account: GraphNode; transfers: Transaction[]; onSelect: (key: string) => void; onFocus?: () => void
+}) {
+  return <>
+    <div className="graph-selection"><h4 className="mono">{account.id}</h4><Severity level={account.risk.level} /></div>
+    <dl className="facts graph-facts">
+      <div><dt>Risk points</dt><dd>{account.risk.points} / 100</dd></div>
+      <div><dt>Community</dt><dd>{account.community}</dd></div>
+      <div><dt>Incoming transfers</dt><dd>{integer(account.incoming)}</dd></div>
+      <div><dt>Outgoing transfers</dt><dd>{integer(account.outgoing)}</dd></div>
+      <div><dt>Counterparties</dt><dd>{integer(account.counterparties)}</dd></div>
+      <div><dt>Degree</dt><dd>{account.degree.toFixed(3)}</dd></div>
+      <div><dt>PageRank</dt><dd>{account.page_rank.toFixed(4)}</dd></div>
+    </dl>
+    {account.risk.features?.length > 0 && <details className="graph-evidence">
+      <summary>Risk contributions</summary>
+      <ul>{account.risk.features.map((feature, index) => <li key={index}><b>{human(feature.name)} · {feature.points} pts</b><span>{feature.explanation}</span></li>)}</ul>
+    </details>}
+    <section className="graph-related" aria-label="Transfers in this view">
+      <h5>Transfers in this view <span>{transfers.length}</span></h5>
+      {transfers.length ? <ul>{transfers.map(edge => {
+        const self = edge.sender === edge.receiver
+        const incoming = edge.receiver === account.id
+        const other = incoming ? edge.sender : edge.receiver
+        return <li key={edge.id}><button type="button" onClick={() => onSelect(edgeKey(edge.id))}>
+          <span className="mono">{edge.id}</span><b>{money(edge.amount_minor, edge.currency)}</b>
+          <small>{self ? 'Self transfer' : incoming ? 'From ' + other : 'To ' + other}</small>
+        </button></li>
+      })}</ul> : <p>No transfers for this account in the current view.</p>}
+    </section>
+    <div className="graph-action actions">
+      {onFocus && <button type="button" className="button secondary" onClick={onFocus}><Crosshair size={15} />Focus neighborhood</button>}
+      <a className="button secondary" href={'#accounts/' + account.id}>Investigate account</a>
+    </div>
+  </>
+}
+
+function TransferDetails({ transfer, onSelect }: { transfer: Transaction; onSelect: (key: string) => void }) {
+  return <>
+    <div className="graph-selection"><h4 className="mono">{transfer.id}</h4><Severity level={transfer.risk_level} /></div>
+    <p className="graph-amount">{money(transfer.amount_minor, transfer.currency)}</p>
+    <time className="graph-time" dateTime={transfer.timestamp}>{dateTime(transfer.timestamp)}</time>
+    <div className="graph-route">
+      <div><span>Sender</span><button type="button" className="graph-link mono" onClick={() => onSelect(nodeKey(transfer.sender))}>{transfer.sender}</button></div>
+      <ArrowRight size={15} aria-hidden="true" />
+      <div><span>Receiver</span><button type="button" className="graph-link mono" onClick={() => onSelect(nodeKey(transfer.receiver))}>{transfer.receiver}</button></div>
+    </div>
+    <dl className="facts graph-facts">
+      <div><dt>Type</dt><dd>{human(transfer.type)}</dd></div>
+      <div><dt>Status</dt><dd>{human(transfer.status)}</dd></div>
+      <div><dt>Currency</dt><dd>{transfer.currency}</dd></div>
+      <div><dt>Risk points</dt><dd>{transfer.risk_points} / 100</dd></div>
+      {transfer.source_country && <div><dt>Source country</dt><dd>{transfer.source_country}</dd></div>}
+      {transfer.destination_country && <div><dt>Destination country</dt><dd>{transfer.destination_country}</dd></div>}
+      {transfer.device_id && <div><dt>Device</dt><dd className="mono">{transfer.device_id}</dd></div>}
+    </dl>
+    {(transfer.alert_ids?.length ?? 0) > 0 && <section className="graph-related"><h5>Linked alerts</h5>
+      <div className="chips">{transfer.alert_ids?.map(id => <a key={id} className="chip mono" href={'#alerts/' + id}>Alert {id.slice(0, 8)}</a>)}</div>
+    </section>}
+    <a className="button secondary graph-action" href={'#transactions/' + transfer.id}>Inspect transaction</a>
+  </>
+}
+
+export default function Graph({ id, graphQuery, version }: { id: string; graphQuery: string; version: string }) {
+  const [entry] = useState(() => linkedView(id, graphQuery))
+  const [history, setHistory] = useState<GraphHistory>(() => ({
+    entries: [entry], index: 0,
+  }))
+  const current = history.entries[history.index]
+  const { focus, since: appliedSince, until: appliedUntil, selectionKey, trace } = current
+  const [draft, setDraft] = useState(focus)
+  const [since, setSince] = useState(appliedSince)
+  const [until, setUntil] = useState(appliedUntil)
   const [cluster, setCluster] = useState(false)
   const [highlight, setHighlight] = useState(true)
   const [local, setLocal] = useState(0)
   const [follow, setFollow] = useState(false)
-  const [selection, setSelection] = useState<Selection>()
+  const [share, setShare] = useState<{ url: string; copied: boolean }>()
   const canvas = useRef<HTMLDivElement>(null)
   const core = useRef<Core | undefined>(undefined)
+  const fittedInitialPath = useRef(false)
   const graphVersion = follow ? version + ':' + local : version.split(':')[0] + ':' + local
   const iso = (value: string) => value ? new Date(value + 'Z').toISOString() : ''
-  const result = useData<GraphData>('/graph' + query({ account: focus, since: iso(display.since), until: iso(display.until), limit: 160 }), graphVersion)
+  const sameScope = focus === entry.focus && appliedSince === entry.since && appliedUntil === entry.until
+  const pinnedTransfer = sameScope && entry.selectionKey.startsWith('edge:') ? entry.selectionKey.slice(5) : ''
+  const scope = '/graph' + query({
+    account: focus, since: iso(appliedSince), until: iso(appliedUntil), limit: 160, transaction: pinnedTransfer,
+  })
+  const result = useData<GraphData>(scope, graphVersion)
   const data = result.data
+  const account = data?.nodes.find(node => nodeKey(node.id) === selectionKey)
+  const transfer = data?.edges.find(edge => edgeKey(edge.id) === selectionKey)
+  const transfers = account ? data?.edges.filter(edge => edge.sender === account.id || edge.receiver === account.id) ?? [] : []
+  const currentLink = viewLink(current)
+  const missingSelection = !!selectionKey && !!(data || result.error) && !account && !transfer
+  const hasTracePanel = (data?.nodes.length ?? 0) > 1 || !!(trace && (data || result.error))
+  const path = useMemo(() => {
+    if (!trace) return undefined
+    if (!data) return result.error ? null : undefined
+    const findPath = trace.order === 'chronological' ? findChronologicalPath : findTransferPath
+    return findPath(data.edges, trace.source, trace.target)
+  }, [data, result.error, trace])
+
+  const visit = useCallback((update: Partial<GraphView>) => {
+    setHistory(history => {
+      const current = history.entries[history.index]
+      const next = { ...current, ...update }
+      const changedScope = next.focus !== current.focus || next.since !== current.since || next.until !== current.until
+      if (changedScope) next.trace = undefined
+      if (!changedScope && next.selectionKey === current.selectionKey && next.trace?.source === current.trace?.source
+          && next.trace?.target === current.trace?.target && next.trace?.order === current.trace?.order) return history
+      const entries = [...history.entries.slice(0, history.index + 1), next].slice(-historyLimit)
+      return { entries, index: entries.length - 1 }
+    })
+  }, [])
+  const select = useCallback((selectionKey: string) => visit({ selectionKey }), [visit])
+
+  useEffect(() => { setDraft(focus) }, [focus])
   useEffect(() => {
-    if (!canvas.current || !data?.nodes.length) return
+    setSince(appliedSince)
+    setUntil(appliedUntil)
+  }, [appliedSince, appliedUntil])
+
+  useEffect(() => {
+    const container = canvas.current
+    if (!container || !data?.nodes.length) return
     const elements: ElementDefinition[] = [
       ...data.nodes.map(node => ({
-        data: { id: 'node:' + node.id, label: node.id, info: node, color: colors[node.risk.level], border: cluster ? communityColor(node.community) : '#3a5367', size: Math.min(38, 16 + node.counterparties / 2) },
+        data: { id: nodeKey(node.id), label: node.id, color: graphColors[node.risk.level], community: communityColor(node.community),
+          size: Math.min(24, 9 + Math.sqrt(node.counterparties) * 1.15) },
         classes: node.id === focus ? 'anchor' : '',
       })),
-      ...data.edges.map(edge => ({
-        data: { id: 'edge:' + edge.id, source: 'node:' + edge.sender, target: 'node:' + edge.receiver, label: money(edge.amount_minor, edge.currency), info: edge, width: amountSize(edge.amount_minor) },
-        classes: highlight && edge.alert_ids?.length ? 'flagged' : '',
-      })),
+      ...transferElements(data.edges),
     ]
     const cy = cytoscape({
-      container: canvas.current, elements, minZoom: .2, maxZoom: 4, wheelSensitivity: .5,
+      container, elements, minZoom: .18, maxZoom: 4, autounselectify: true,
       style: [
-        { selector: 'node', style: { 'background-color': 'data(color)', 'border-color': 'data(border)', 'border-width': cluster ? 4 : 2, width: 'data(size)', height: 'data(size)', label: 'data(label)', color: '#172a3c', 'font-family': 'IBM Plex Mono, monospace', 'font-size': 10, 'text-margin-y': 5, 'text-valign': 'bottom', 'text-outline-color': '#f5f7f9', 'text-outline-width': 2 } },
-        { selector: 'node.anchor, node:selected', style: { 'border-width': 4, 'border-color': '#1c3c5b', 'font-size': 12 } },
-        { selector: 'edge', style: { 'curve-style': 'bezier', 'line-color': '#8293a3', 'target-arrow-color': '#62788b', 'target-arrow-shape': 'triangle', width: 'data(width)', opacity: .6, 'arrow-scale': .82 } },
-        { selector: 'edge.flagged', style: { 'line-color': evidenceColor, 'target-arrow-color': evidenceColor, opacity: .85 } },
-        { selector: 'edge:selected', style: { opacity: 1, 'line-color': '#254e73', 'target-arrow-color': '#254e73', label: 'data(label)', 'font-size': 11, color: '#172a3c', 'font-family': 'IBM Plex Mono, monospace', 'text-outline-width': 2, 'text-outline-color': '#f5f7f9' } },
+        { selector: 'node', style: { 'background-color': 'data(color)', width: 'data(size)', height: 'data(size)',
+          label: 'data(label)', color: '#d3cddb', 'font-family': 'IBM Plex Mono, monospace', 'font-size': 10,
+          'text-margin-y': 6, 'text-valign': 'bottom', 'text-outline-color': '#191721', 'text-outline-width': 2,
+          'min-zoomed-font-size': 6 } },
+        { selector: 'node.community', style: { 'border-width': 1.5, 'border-color': 'data(community)' } },
+        { selector: 'edge', style: { 'curve-style': 'bezier', 'line-color': '#796f89', 'target-arrow-color': '#796f89',
+          'target-arrow-shape': 'triangle', width: 1.25, opacity: .62, 'arrow-scale': .64, 'overlay-padding': 6 } },
+        { selector: 'edge.connection', style: { 'curve-style': 'unbundled-bezier', 'control-point-distances': edge => edge.data('lane'), 'control-point-weights': 0.5 } },
+        { selector: 'edge.loop', style: { 'control-point-step-size': edge => edge.data('loopStep') } },
+        { selector: 'edge.evidence', style: { 'line-color': evidenceColor, 'target-arrow-color': evidenceColor, opacity: .86 } },
+        { selector: '.dimmed', style: { opacity: .13, 'text-opacity': 0 } },
+        { selector: 'edge.traced', style: { opacity: 1, 'line-color': pathColor, 'target-arrow-color': pathColor, width: 2.5, 'z-index': 5 } },
+        { selector: 'node.traced', style: { 'border-width': 2, 'border-color': pathColor, 'z-index': 6 } },
+        { selector: 'node.anchor, node.active', style: { 'border-width': 2.5, 'border-color': accent } },
+        { selector: 'node.active', style: { 'background-color': accent, 'overlay-color': accent, 'overlay-opacity': .16, 'overlay-padding': 7, 'z-index': 8 } },
+        { selector: 'edge.active', style: { opacity: 1, 'line-color': accent, 'target-arrow-color': accent, width: 2.5,
+          label: 'data(label)', 'font-size': 11, color: '#f3eaff', 'font-family': 'IBM Plex Mono, monospace',
+          'text-outline-width': 3, 'text-outline-color': '#191721', 'z-index': 7 } },
       ],
-      layout: { name: 'cose', animate: false, padding: 44, idealEdgeLength: 76, nodeRepulsion: 6500, numIter: 450 },
+      layout: { name: 'preset', fit: false },
     })
+    cy.elements('node, edge.layout-link').layout({
+      name: 'cose', animate: false, fit: false, idealEdgeLength: 112, nodeRepulsion: 5200, numIter: 450,
+    }).run()
     core.current = cy
-    cy.on('tap', 'node', e => setSelection({ type: 'account', value: e.target.data('info') }))
-    cy.on('tap', 'edge', e => setSelection({ type: 'transaction', value: e.target.data('info') }))
-    cy.on('tap', e => { if (e.target === cy) setSelection(undefined) })
-    const resize = new ResizeObserver(() => cy.resize())
-    resize.observe(canvas.current)
+    fitGraph(cy)
+    cy.on('tap', 'node, edge', event => select(event.target.id()))
+    cy.on('tap', event => { if (event.target === cy) select('') })
+    let previousWidth = cy.width()
+    let previousHeight = cy.height()
+    const resize = new ResizeObserver(() => {
+      cy.resize()
+      const width = cy.width()
+      const height = cy.height()
+      cy.panBy({ x: (width - previousWidth) / 2, y: (height - previousHeight) / 2 })
+      previousWidth = width
+      previousHeight = height
+    })
+    resize.observe(container)
     return () => { resize.disconnect(); cy.destroy(); core.current = undefined }
-  }, [data, cluster, highlight, focus])
+  }, [data, focus, select])
+
+  useEffect(() => {
+    const cy = core.current
+    if (!cy) return
+    cy.batch(() => {
+      cy.nodes().toggleClass('community', cluster)
+      cy.edges('.flagged').toggleClass('evidence', highlight)
+      cy.elements().removeClass('active dimmed traced')
+      let visible = cy.collection()
+      for (const transfer of path ?? []) {
+        const edge = cy.getElementById(edgeKey(transfer.id))
+        visible = visible.union(edge).union(edge.connectedNodes())
+      }
+      visible.addClass('traced')
+      const selected = cy.getElementById(selectionKey)
+      if (selected.nonempty()) {
+        const adjacent = selectionKey.startsWith('node:') ? selected.closedNeighborhood() : selected.union(selected.connectedNodes())
+        visible = visible.union(adjacent)
+        selected.addClass('active')
+      }
+      if (visible.nonempty()) cy.elements().difference(visible).addClass('dimmed')
+    })
+    if (path?.length && trace === entry.trace && !fittedInitialPath.current) {
+      fittedInitialPath.current = true
+      fitGraph(cy, cy.elements('.traced'))
+    }
+  }, [data, focus, selectionKey, cluster, highlight, path, trace, entry.trace])
 
   function zoom(factor: number) {
     const cy = core.current
     if (cy) cy.zoom({ level: cy.zoom() * factor, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } })
   }
-  function applyFocus(value: string) {
-    setFocus(value.trim().toUpperCase())
-    setSelection(undefined)
+  function applyFocus(value: string, selectionKey = '') {
+    const focus = value.trim().toUpperCase()
+    setDraft(focus)
+    visit({ focus, selectionKey })
   }
-  const selected = selection?.value
+  function moveHistory(step: number) {
+    setHistory(history => ({
+      ...history, index: Math.min(history.entries.length - 1, Math.max(0, history.index + step)),
+    }))
+  }
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(currentLink)
+      setShare({ url: currentLink, copied: true })
+    } catch {
+      setShare({ url: currentLink, copied: false })
+    }
+  }
   return <>
-    <Heading title="Graph explorer" subtitle="Trace directed transfers, inspect account communities and review transaction evidence."
+    <Heading title="Graph explorer" subtitle="Trace transfers and inspect the records behind each account and connection."
       actions={<button className="button secondary" onClick={() => setLocal(n => n + 1)}><RotateCw size={15} />Refresh graph</button>} />
     <Problem error={result.error} />
-    <Panel>
-      <PanelHeader title="Transaction graph" detail={data ? data.nodes.length + ' accounts · ' + data.edges.length + ' settled transfers shown' : 'Settled transfers and account relationships'} />
+    <Panel className="graph-panel">
+      <PanelHeader title="Transaction graph" detail={data ? data.nodes.length + ' accounts · ' + data.edges.length + ' settled transfers shown' : 'Settled transfers and account relationships'}
+        action={<div className="graph-history" role="group" aria-label="Graph history">
+          <button type="button" className="icon-button" aria-label="Back in graph history" title="Back" disabled={history.index === 0} onClick={() => moveHistory(-1)}><ArrowLeft size={16} /></button>
+          <button type="button" className="icon-button" aria-label="Forward in graph history" title="Forward" disabled={history.index === history.entries.length - 1} onClick={() => moveHistory(1)}><ArrowRight size={16} /></button>
+          <button type="button" className="button secondary" onClick={copyLink}><Link size={15} />Copy graph link</button>
+        </div>} />
       <div className="graph-filters">
+        {share?.url === currentLink && (share.copied
+          ? <span className="graph-share-feedback" role="status">Graph link copied.</span>
+          : <label className="graph-share-feedback">Copy this link<input className="mono" readOnly value={share.url} onFocus={event => event.currentTarget.select()} /></label>)}
         <form className="toolbar flush" onSubmit={e => { e.preventDefault(); applyFocus(draft) }}>
           <label className="search"><Search size={16} /><input aria-label="Graph account ID" placeholder="Account ID" value={draft} onChange={e => setDraft(e.target.value)} /></label>
           <button className="button secondary"><Crosshair size={15} />Focus account</button>
           {focus && <button className="button secondary" type="button" onClick={() => { setDraft(''); applyFocus('') }}>Clear focus</button>}
         </form>
-        <form className="toolbar flush time-filter" onSubmit={e => { e.preventDefault(); setDisplay({ since, until }); setSelection(undefined) }}>
+        <form className="toolbar flush time-filter" onSubmit={e => { e.preventDefault(); visit({ since, until, selectionKey: '' }) }}>
           <label>From UTC<input type="datetime-local" value={since} onChange={e => setSince(e.target.value)} /></label>
           <label>To UTC<input type="datetime-local" value={until} onChange={e => setUntil(e.target.value)} /></label>
           <button className="button secondary">Apply range</button>
-          {(display.since || display.until) && <button className="button secondary" type="button" onClick={() => { setSince(''); setUntil(''); setDisplay({ since: '', until: '' }) }}>Clear range</button>}
+          {(appliedSince || appliedUntil) && <button className="button secondary" type="button" onClick={() => { setSince(''); setUntil(''); visit({ since: '', until: '', selectionKey: '' }) }}>Clear range</button>}
         </form>
+        {hasTracePanel && <GraphTrace key={scope} accounts={data?.nodes ?? []} path={path} request={trace}
+          onTrace={(source, target, order) => visit({ selectionKey: '', trace: { source, target, order } })}
+          onFit={() => { if (core.current) fitGraph(core.current, core.current.elements('.traced')) }}
+          onExport={format => {
+            if (data && trace && path?.length) exportGraphPath(format, trace, data, path, {
+              focus, since: iso(appliedSince), until: iso(appliedUntil), selectedTransfer: transfer?.id ?? '',
+            })
+          }}
+          onClear={() => visit({ trace: undefined })} onSelect={id => select(edgeKey(id))} />}
       </div>
-      <div className="graph-layout">
+      <div className="graph-layout" onKeyDown={e => { if (e.key === 'Escape') select('') }}>
         <div className="graph-box">
           <div className="graph-canvas" ref={canvas} aria-label="Directed transaction graph" />
-          {!data?.nodes.length && <div className="graph-blank"><Network size={26} /><span>No accounts in this view.</span></div>}
-          <div className="graph-controls"><button aria-label="Zoom in" className="icon-button" onClick={() => zoom(1.25)}><Plus size={16} /></button><button aria-label="Zoom out" className="icon-button" onClick={() => zoom(.8)}><Minus size={16} /></button><button aria-label="Fit graph" className="icon-button" onClick={() => core.current?.fit(undefined, 35)}><Focus size={16} /></button></div>
+          {!data?.nodes.length && <div className="graph-blank"><Network size={26} /><span>{data || result.error ? 'No accounts in this view.' : 'Loading graph…'}</span></div>}
+          <div className="graph-controls"><button aria-label="Zoom in" className="icon-button" onClick={() => zoom(1.25)}><Plus size={16} /></button><button aria-label="Zoom out" className="icon-button" onClick={() => zoom(.8)}><Minus size={16} /></button><button aria-label="Fit graph" className="icon-button" onClick={() => { if (core.current) fitGraph(core.current) }}><Focus size={16} /></button></div>
         </div>
-        <aside className="graph-inspector">
-          <h3>Selection</h3>
-          {selection?.type === 'account' ? <div>
-            <div className="graph-selection"><b className="mono">{selection.value.id}</b><Severity level={selection.value.risk.level} /></div>
-            <dl className="facts"><div><dt>Risk</dt><dd>{selection.value.risk.points} / 100</dd></div><div><dt>Counterparties</dt><dd>{selection.value.counterparties}</dd></div><div><dt>Degree</dt><dd>{selection.value.degree.toFixed(3)}</dd></div><div><dt>PageRank</dt><dd>{selection.value.page_rank.toFixed(4)}</dd></div></dl>
-            <p className="muted graph-community">Community · {selection.value.community}</p>
-            <a className="button primary" href={'#accounts/' + selection.value.id}>Investigate account</a>
-          </div> : selection?.type === 'transaction' ? <div>
-            <div className="graph-selection"><b className="mono">{money(selection.value.amount_minor, selection.value.currency)}</b><Severity level={selection.value.risk_level} /></div>
-            <time dateTime={selection.value.timestamp}>{dateTime(selection.value.timestamp)}</time>
-            <dl className="facts"><div><dt>Sender</dt><dd>{selection.value.sender}</dd></div><div><dt>Receiver</dt><dd>{selection.value.receiver}</dd></div></dl>
-            <div className="chips">{selection.value.alert_ids?.map(a => <a key={a} className="chip mono" href={'#alerts/' + a}>Alert {a.slice(0, 8)}</a>)}</div>
-            <a className="button primary" href={'#transactions/' + selection.value.id}>Inspect transaction</a>
-          </div> : <Empty icon={false}>Select an account or transfer.</Empty>}
+        <aside className="graph-inspector" aria-label="Graph element details">
+          <div className="graph-inspector-header"><h3>{account ? 'Account' : transfer ? 'Transfer' : 'Selection'}</h3>
+            {selectionKey && <button className="icon-button" aria-label="Clear selection" onClick={() => select('')}><X size={15} /></button>}
+          </div>
+          {account ? <AccountDetails account={account} transfers={transfers} onSelect={select}
+            onFocus={account.id !== focus ? () => applyFocus(account.id, nodeKey(account.id)) : undefined} />
+            : transfer ? <TransferDetails transfer={transfer} onSelect={select} />
+            : missingSelection ? <div className="graph-missing">
+              <p>This record is outside the current graph view.</p>
+              <a className="button secondary" href={selectionKey.startsWith('edge:') ? '#transactions/' + selectionKey.slice(5) : '#accounts/' + selectionKey.slice(5)}>
+                {selectionKey.startsWith('edge:') ? 'Open transaction details' : 'Open account details'}
+              </a>
+            </div>
+            : <Empty icon={false}>{selectionKey ? 'Loading selected record…' : 'Select an account or transfer.'}</Empty>}
+          {!!data?.nodes.length && <div className="graph-pickers">
+            <label className="graph-select">Account<select aria-label="Select a graph node" value={account?.id ?? ''} onChange={e => select(e.target.value ? nodeKey(e.target.value) : '')}>
+              <option value="">Choose an account</option>{data.nodes.map(node => <option key={node.id}>{node.id}</option>)}
+            </select></label>
+            {data.edges.length > 0 && <label className="graph-select">Transfer<select aria-label="Select a graph transfer" value={transfer?.id ?? ''} onChange={e => select(e.target.value ? edgeKey(e.target.value) : '')}>
+              <option value="">Choose a transfer</option>{data.edges.map(edge => <option key={edge.id} value={edge.id}>{edge.id} · {money(edge.amount_minor, edge.currency)}</option>)}
+            </select></label>}
+          </div>}
           <div className="graph-switches">
             <label><input type="checkbox" checked={highlight} onChange={e => setHighlight(e.target.checked)} />Highlight evidence</label>
             <label><input type="checkbox" checked={cluster} onChange={e => setCluster(e.target.checked)} />Community outlines</label>
             <label><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} />Follow live changes</label>
           </div>
-          {!selected && data?.nodes.length ? <label className="graph-select">Select account<select aria-label="Select a graph node" value="" onChange={e => {
-            const value = data.nodes.find(a => a.id === e.target.value)
-            if (value) { core.current?.getElementById('node:' + value.id).select(); setSelection({ type: 'account', value }) }
-          }}><option value="">Choose an account</option>{data.nodes.map(node => <option key={node.id}>{node.id}</option>)}</select></label> : null}
         </aside>
       </div>
-      <div className="chart-legend graph-legend">{levels.map(level => <span key={level}><i className="legend-mark" style={{ background: colors[level] }} />{human(level).toLowerCase()}</span>)}<span><i className="legend-mark line" style={{ background: evidenceColor }} />Evidence edge</span></div>
+      <div className="chart-legend graph-legend">{levels.map(level => <span key={level}><i className="legend-mark" style={{ background: graphColors[level] }} />{human(level).toLowerCase()}</span>)}<span><i className="legend-mark line" style={{ background: evidenceColor }} />Evidence edge</span></div>
     </Panel>
   </>
 }

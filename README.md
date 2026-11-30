@@ -13,6 +13,8 @@ bash scripts/run-local.sh
 
 Open [the console](http://127.0.0.1:8080). Under **Simulation**, choose **Load demo data** for 800 reproducible synthetic events, or start a live run and watch **Overview** and **Network monitor** update. On a fresh start the in-memory dataset is empty.
 
+Use **Data Scanner** to upload or resume a dataset and run compatible offline profiles. See [scanner setup and limits](docs/scanner.md).
+
 For frontend development, start the Go service and run `npm run dev` in `frontend`. Vite listens on port 5173 and proxies the API and WebSocket to the Go service on 8080.
 
 ## Run with Docker Compose

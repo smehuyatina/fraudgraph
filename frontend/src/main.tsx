@@ -1,6 +1,6 @@
 import { lazy, StrictMode, Suspense, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Activity, Boxes, ChartNoAxesCombined, CircleDot, FlaskConical, KeyRound, Network as NetworkIcon, PanelTop, Radio, ShieldAlert, Users, X } from 'lucide-react'
+import { Activity, Boxes, ChartNoAxesCombined, CircleDot, Database, FileScan, FlaskConical, History, KeyRound, Network as NetworkIcon, PanelTop, Radio, ShieldAlert, Users, X } from 'lucide-react'
 import { useStream } from './hooks/useData'
 import { setToken } from './services/api'
 import { Accounts, Alerts, Transactions } from './pages/Records'
@@ -8,6 +8,9 @@ import { Network, Simulation } from './pages/Operations'
 import { Evaluation } from './pages/Evaluation'
 import './style.css'
 
+const Intelligence = lazy(() => import('./pages/Intelligence'))
+const Scans = lazy(() => import('./pages/Scans'))
+const Datasets = lazy(() => import('./pages/Datasets'))
 const Graph = lazy(() => import('./pages/Graph'))
 const Overview = lazy(() => import('./pages/Overview').then(module => ({ default: module.Overview })))
 
@@ -17,14 +20,23 @@ const navigation = [
   ] },
   { name: 'Investigate', links: [
     ['graph', 'Graph explorer', NetworkIcon], ['accounts', 'Accounts', Users],
+    ['threat-intelligence', 'Threat Intelligence', ShieldAlert], ['banking-intelligence', 'Banking Intelligence', Activity], ['blockchain-intelligence', 'Blockchain Intelligence', NetworkIcon],
+  ] },
+  { name: 'Datasets', links: [
+    ['data-scanner', 'Data Scanner', FileScan], ['dataset-library', 'Dataset Library', Database], ['scan-history', 'Scan History', History], ['investigation-reports', 'Investigation Reports', FileScan],
   ] },
   { name: 'Operations', links: [
     ['simulation', 'Simulation', FlaskConical], ['network', 'Network monitor', Radio], ['evaluation', 'Model evaluation', ChartNoAxesCombined],
   ] },
 ] as const
 function routeFromHash() {
-  const [view = 'overview', id = ''] = location.hash.slice(1).split('/')
-  return { view: view || 'overview', id }
+  const fragment = location.hash.slice(1)
+  const [section] = fragment.split(/[/?]/, 1)
+  const hasQuery = section === 'graph' || section === 'data-scanner' || section === 'blockchain-intelligence'
+  const boundary = hasQuery ? fragment.indexOf('?') : -1
+  const path = boundary < 0 ? fragment : fragment.slice(0, boundary)
+  const [view = 'overview', id = ''] = path.split('/')
+  return { view: view || 'overview', id, routeQuery: boundary < 0 ? '' : fragment.slice(boundary + 1) }
 }
 
 function App() {
@@ -37,11 +49,18 @@ function App() {
   const update = () => setRefresh(n => n + 1)
   const version = [auth, revision, refresh].join(':')
   useEffect(() => {
-    const change = () => { setRoute(routeFromHash()); window.scrollTo(0, 0) }
+    const change = ({ oldURL }: HashChangeEvent) => {
+      const next = routeFromHash()
+      setRoute(next)
+      const [previous] = new URL(oldURL).hash.slice(1).split(/[/?]/, 1)
+      if (previous !== next.view || (next.view !== 'data-scanner' && next.view !== 'blockchain-intelligence')) {
+        window.scrollTo(0, 0)
+      }
+    }
     addEventListener('hashchange', change)
     return () => removeEventListener('hashchange', change)
   }, [])
-  const { view, id } = route
+  const { view, id, routeQuery } = route
   const name = navigation.map(group => group.links.find(item => item[0] === view)?.[1]).find(Boolean) || 'Overview'
   const key = view + '/' + id
   return <div className="app">
@@ -67,7 +86,10 @@ function App() {
           : view === 'simulation' ? <Simulation version={version + ':' + heartbeat} refresh={update} />
           : view === 'network' ? <Network data={network} version={version} />
           : view === 'evaluation' ? <Evaluation version={version} />
-          : view === 'graph' ? <Graph key={key} id={id} version={version} />
+          : view === 'threat-intelligence' ? <Intelligence key={key} id={id} auth={auth} />
+          : view === 'scan-history' || view === 'investigation-reports' ? <Scans key={key} id={id} auth={auth} reports={view === 'investigation-reports'} />
+          : view === 'data-scanner' || view === 'dataset-library' || view === 'banking-intelligence' || view === 'blockchain-intelligence' ? <Datasets key={view} library={view !== 'data-scanner'} banking={view === 'banking-intelligence'} blockchain={view === 'blockchain-intelligence'} initialCluster={id} lookupQuery={routeQuery} auth={auth} />
+          : view === 'graph' ? <Graph key={key + '?' + routeQuery} id={id} graphQuery={routeQuery} version={version} />
           : <Overview version={version} network={network} />}</Suspense>
         <footer className="main-footer"><span><CircleDot size={13} /> FraudGraph</span><span>Risk indicators require investigation</span></footer>
       </main>
