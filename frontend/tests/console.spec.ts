@@ -20,6 +20,7 @@ test('import, live overview, graph, evidence and responsive shell', async ({ pag
   await page.screenshot({ path: 'test-results/overview.png', fullPage: true })
   await page.getByRole('link', { name: 'Graph explorer' }).click()
   await expect(page.locator('.graph-canvas canvas').first()).toBeVisible()
+  await expect(page.locator('.graph-box')).toHaveCSS('background-image', 'none')
   await page.getByRole('textbox', { name: 'Graph account ID' }).fill('AC-00001')
   await page.getByRole('button', { name: 'Focus account' }).click()
   await expect(page.getByLabel('Select a graph node')).toBeVisible()
@@ -105,6 +106,11 @@ test('import, live overview, graph, evidence and responsive shell', async ({ pag
   await page.getByLabel('Select a graph node').selectOption('AC-00001')
   await page.getByRole('button', { name: 'Zoom in' }).click()
   await page.getByRole('checkbox', { name: 'Community outlines' }).check()
+  await expect(inspector.locator('.graph-inspector-content')).toHaveCSS('animation-duration', '0.18s')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(inspector.locator('.graph-inspector-content')).toHaveCSS('animation-name', 'none')
+  await page.getByRole('button', { name: 'Fit graph' }).click()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: 'test-results/graph.png', fullPage: true })
   await page.getByRole('link', { name: 'Investigate account' }).click()
@@ -113,7 +119,9 @@ test('import, live overview, graph, evidence and responsive shell', async ({ pag
   await expect(page.getByText('deterministic', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Alerts center' }).click()
   await page.locator('details.alert-row summary').first().click()
-  await expect(page.locator('.evidence').first()).toBeVisible()
+  const alertEvidence = page.locator('.evidence').first()
+  await expect(alertEvidence.getByText('What was detected')).toBeVisible()
+  await expect(alertEvidence.getByText('Why it matters')).toBeVisible()
   await page.locator('details.alert-row select').first().selectOption('investigating')
   await expect(page.locator('details.alert-row summary').first()).toContainText('investigating')
   await page.getByRole('link', { name: 'Network monitor' }).click()
@@ -126,6 +134,36 @@ test('import, live overview, graph, evidence and responsive shell', async ({ pag
   await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   expect(exceptions).toEqual([])
+})
+
+test('explains each alert type and retains the original evidence on mobile', async ({ page }) => {
+  const types = [
+    ['circular_flow', /source or purpose of funds harder to trace/],
+    ['rapid_intermediary', /pass-through for stolen or illicit funds/],
+    ['repeated_small_payments', /split into smaller transfers/],
+    ['velocity_spike', /can indicate an account takeover/],
+    ['dense_ring', /hide who ultimately benefits/],
+    ['future_pattern', /review the attached evidence/i],
+  ] as const
+  const items = types.map(([type], i) => ({
+    id: 'alert-' + i, type, explanation: 'Recorded evidence for ' + type, status: 'open', severity: 'MEDIUM',
+    accounts: ['AC-00001'], transactions: ['TX-001'], evidence: { count: 4 },
+    detected_at: '2025-01-01T00:00:00Z', risk_contribution: 24,
+  }))
+  await page.route('**/api/v1/alerts?*', route => route.fulfill({ json: { items, total: items.length } }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#alerts')
+  const rows = page.locator('details.alert-row')
+  await expect(rows).toHaveCount(types.length)
+  for (const [i, [type, risk]] of types.entries()) {
+    const row = rows.nth(i)
+    await row.locator('summary').click()
+    await expect(row.getByText('Recorded evidence for ' + type)).toBeVisible()
+    await expect(row.getByText(risk)).toBeVisible()
+    await expect(row.getByRole('link', { name: 'TX-001' })).toHaveAttribute('href', '#transactions/TX-001')
+    await row.locator('summary').click()
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
 
 test('trace directed paths and inspect the exact transfer on each step', async ({ page, request }) => {
