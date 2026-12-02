@@ -401,3 +401,11 @@ Chromium also exercised the running loopback service at port 18082 with the full
 ## Scanner and Graph Explorer release candidate on 2026-11-30
 
 Started from a fresh local clone of the GitHub baseline `d9dda5f` and applied 58 reviewed code and documentation files. The snapshot excluded the disk index, dataset archives, credentials, and generated build outputs. On macOS ARM64, npm 11.8.0 and Node 24.22.3 passed `npm ci`, `npm run build`, and all 13 Playwright tests. Python 3.13 installed the requirements in an isolated environment, passed all 13 unit tests, and generated a synthetic evaluation report outside the checkout. Go 1.27.4 passed `go vet ./...` and `go test -race -count=1 ./...`, including storage integration against a disposable loopback-bound PostgreSQL 17.12 container under Docker Engine 29.4.3.
+
+Uploaded the candidate to the existing private repository on `codex/scanner-graph-release`. GitHub confirmed one commit, `5193e1f`, and 58 changed files. The [push run](https://github.com/smehuyatina/fraudgraph/actions/runs/46376270322) and [pull-request run](https://github.com/smehuyatina/fraudgraph/actions/runs/46376628407) each passed `integration` and `evaluation`. [PR #2](https://github.com/smehuyatina/fraudgraph/pull/2) remains a draft.
+
+## Graph motion and alert explanations on 2026-12-02
+
+On macOS ARM64 with Node 24.22.3 and Go 1.27.4, TypeScript and the Vite production build passed, along with all 14 Playwright tests, `go vet ./...` and `go test -race -count=1 ./...`. Browser coverage checked all five known detector types and an unknown-type fallback with a mocked response. The full-stack test used the synthetic import and verified the recorded risk explanation, potential impact, alert status change, graph canvas background and reduced-motion styles. The Vite build emitted existing Lucide client-directive warnings.
+
+Chromium verified the running loopback demo at port 18082 at 1440 px and 390 px. The browser exercised graph zoom and fit, transfer selection, live alert expansion and the reduced-motion setting. Captured both views at both widths for visual review. No page errors, graph transition warnings or horizontal overflow were observed in those checks. This phase used local verification.
