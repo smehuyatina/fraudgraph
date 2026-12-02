@@ -53,7 +53,7 @@ export function Alerts({ id, version, refresh }: { id: string; version: string; 
       {!result.data?.items.length && <Empty>No alerts found.</Empty>}
       {result.data?.items.map(a => <details className="alert-row" key={a.id} open={id ? true : undefined}>
         <summary><ChevronRight size={14} aria-hidden="true" /><Severity level={a.severity} /><strong>{human(a.type)}</strong><span className="mono">{a.accounts.join(', ')}</span><small>{a.status}</small></summary>
-        <div className="panel-body"><time dateTime={a.detected_at}>{dateTime(a.detected_at)}</time><Evidence finding={a} />
+        <div className="panel-body"><time className="alert-detected-at" dateTime={a.detected_at}>{dateTime(a.detected_at)}</time><Evidence finding={a} />
           <div className="toolbar flush"><select aria-label={'Status for ' + a.id} value={a.status} onChange={e => void change(a.id, e.target.value)}><option>open</option><option>investigating</option><option>resolved</option></select>
           {a.accounts.map(account => <a className="button secondary mono" key={account} href={'#accounts/' + account}>{account}</a>)}</div>
         </div>

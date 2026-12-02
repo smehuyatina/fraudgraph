@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import cytoscape, { type CollectionReturnValue, type Core, type ElementDefinition } from 'cytoscape'
+import cytoscape, { type Core, type ElementDefinition } from 'cytoscape'
 import { ArrowLeft, ArrowRight, Crosshair, Focus, Link, Minus, Network, Plus, RotateCw, Search, X } from 'lucide-react'
 import { Empty, Heading, Panel, PanelHeader, Problem, Severity } from '../components/ui'
 import { useData } from '../hooks/useData'
@@ -14,6 +14,7 @@ const accent = '#ad98f2'
 const evidenceColor = '#e3a879'
 const pathColor = '#8cd9e9'
 const historyLimit = 80
+const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
 const nodeKey = (id: string) => 'node:' + id
 const edgeKey = (id: string) => 'edge:' + id
 const communityColor = (label: string) => communities[Array.from(label).reduce((sum, char) => (31 * sum + char.charCodeAt(0)) % communities.length, 0)]
@@ -64,12 +65,23 @@ function viewLink({ focus, since, until, selectionKey, trace }: GraphView) {
   return url.href
 }
 
-function fitGraph(cy: Core, elements?: CollectionReturnValue) {
-  cy.fit(elements, 42)
-  if (cy.zoom() > 1.65) {
-    cy.zoom(1.65)
-    cy.center(elements)
+function moveViewport(cy: Core, zoom: number, center: { x: number; y: number }, animate: boolean) {
+  const pan = { x: cy.width() / 2 - center.x * zoom, y: cy.height() / 2 - center.y * zoom }
+  cy.stop(true)
+  if (animate && !window.matchMedia(reducedMotionQuery).matches) {
+    cy.animate({ zoom, pan, duration: 260, easing: 'ease-out', queue: false })
+  } else {
+    cy.viewport({ zoom, pan })
   }
+}
+
+function fitGraph(cy: Core, elements = cy.elements(), animate = false) {
+  if (elements.empty() || !cy.width() || !cy.height()) return
+  const bounds = elements.boundingBox()
+  const padding = 84
+  const fit = Math.min((cy.width() - padding) / bounds.w, (cy.height() - padding) / bounds.h)
+  const zoom = Math.max(cy.minZoom(), Math.min(1.65, fit))
+  moveViewport(cy, zoom, { x: (bounds.x1 + bounds.x2) / 2, y: (bounds.y1 + bounds.y2) / 2 }, animate)
 }
 
 function transferElements(transfers: Transaction[]): ElementDefinition[] {
@@ -227,15 +239,20 @@ export default function Graph({ id, graphQuery, version }: { id: string; graphQu
       })),
       ...transferElements(data.edges),
     ]
+    const motion = window.matchMedia(reducedMotionQuery)
+    const duration = () => motion.matches ? 0 : 170
     const cy = cytoscape({
       container, elements, minZoom: .18, maxZoom: 4, autounselectify: true,
       style: [
-        { selector: 'node', style: { 'background-color': 'data(color)', width: 'data(size)', height: 'data(size)',
+        { selector: 'node, edge', style: { 'transition-duration': duration(), 'transition-timing-function': 'ease-out' } },
+        { selector: 'node', style: { 'transition-property': 'opacity, background-color, border-color, overlay-opacity',
+          'background-color': 'data(color)', width: 'data(size)', height: 'data(size)',
           label: 'data(label)', color: '#d3cddb', 'font-family': 'IBM Plex Mono, monospace', 'font-size': 10,
-          'text-margin-y': 6, 'text-valign': 'bottom', 'text-outline-color': '#191721', 'text-outline-width': 2,
+          'text-margin-y': 6, 'text-valign': 'bottom', 'text-outline-color': '#191822', 'text-outline-width': 2,
           'min-zoomed-font-size': 6 } },
         { selector: 'node.community', style: { 'border-width': 1.5, 'border-color': 'data(community)' } },
-        { selector: 'edge', style: { 'curve-style': 'bezier', 'line-color': '#796f89', 'target-arrow-color': '#796f89',
+        { selector: 'edge', style: { 'transition-property': 'opacity, line-color, target-arrow-color, width',
+          'curve-style': 'bezier', 'line-color': '#877c9b', 'target-arrow-color': '#877c9b',
           'target-arrow-shape': 'triangle', width: 1.25, opacity: .62, 'arrow-scale': .64, 'overlay-padding': 6 } },
         { selector: 'edge.connection', style: { 'curve-style': 'unbundled-bezier', 'control-point-distances': edge => edge.data('lane'), 'control-point-weights': 0.5 } },
         { selector: 'edge.loop', style: { 'control-point-step-size': edge => edge.data('loopStep') } },
@@ -244,10 +261,10 @@ export default function Graph({ id, graphQuery, version }: { id: string; graphQu
         { selector: 'edge.traced', style: { opacity: 1, 'line-color': pathColor, 'target-arrow-color': pathColor, width: 2.5, 'z-index': 5 } },
         { selector: 'node.traced', style: { 'border-width': 2, 'border-color': pathColor, 'z-index': 6 } },
         { selector: 'node.anchor, node.active', style: { 'border-width': 2.5, 'border-color': accent } },
-        { selector: 'node.active', style: { 'background-color': accent, 'overlay-color': accent, 'overlay-opacity': .16, 'overlay-padding': 7, 'z-index': 8 } },
+        { selector: 'node.active', style: { 'background-color': accent, 'overlay-color': accent, 'overlay-opacity': .18, 'overlay-padding': 8, 'z-index': 8 } },
         { selector: 'edge.active', style: { opacity: 1, 'line-color': accent, 'target-arrow-color': accent, width: 2.5,
           label: 'data(label)', 'font-size': 11, color: '#f3eaff', 'font-family': 'IBM Plex Mono, monospace',
-          'text-outline-width': 3, 'text-outline-color': '#191721', 'z-index': 7 } },
+          'text-outline-width': 3, 'text-outline-color': '#191822', 'z-index': 7 } },
       ],
       layout: { name: 'preset', fit: false },
     })
@@ -256,6 +273,12 @@ export default function Graph({ id, graphQuery, version }: { id: string; graphQu
     }).run()
     core.current = cy
     fitGraph(cy)
+    const updateMotion = () => {
+      cy.stop(true, true)
+      cy.style().selector('node, edge').style({ 'transition-duration': duration() }).update()
+    }
+    motion.addEventListener('change', updateMotion)
+    cy.on('tapstart', () => cy.stop(true))
     cy.on('tap', 'node, edge', event => select(event.target.id()))
     cy.on('tap', event => { if (event.target === cy) select('') })
     let previousWidth = cy.width()
@@ -269,7 +292,12 @@ export default function Graph({ id, graphQuery, version }: { id: string; graphQu
       previousHeight = height
     })
     resize.observe(container)
-    return () => { resize.disconnect(); cy.destroy(); core.current = undefined }
+    return () => {
+      motion.removeEventListener('change', updateMotion)
+      resize.disconnect()
+      cy.destroy()
+      core.current = undefined
+    }
   }, [data, focus, select])
 
   useEffect(() => {
@@ -278,20 +306,23 @@ export default function Graph({ id, graphQuery, version }: { id: string; graphQu
     cy.batch(() => {
       cy.nodes().toggleClass('community', cluster)
       cy.edges('.flagged').toggleClass('evidence', highlight)
-      cy.elements().removeClass('active dimmed traced')
       let visible = cy.collection()
       for (const transfer of path ?? []) {
         const edge = cy.getElementById(edgeKey(transfer.id))
         visible = visible.union(edge).union(edge.connectedNodes())
       }
+      cy.elements('.traced').difference(visible).removeClass('traced')
       visible.addClass('traced')
       const selected = cy.getElementById(selectionKey)
+      cy.elements('.active').difference(selected).removeClass('active')
       if (selected.nonempty()) {
         const adjacent = selectionKey.startsWith('node:') ? selected.closedNeighborhood() : selected.union(selected.connectedNodes())
         visible = visible.union(adjacent)
         selected.addClass('active')
       }
-      if (visible.nonempty()) cy.elements().difference(visible).addClass('dimmed')
+      const dimmed = visible.nonempty() ? cy.elements().difference(visible) : cy.collection()
+      cy.elements('.dimmed').difference(dimmed).removeClass('dimmed')
+      dimmed.addClass('dimmed')
     })
     if (path?.length && trace === entry.trace && !fittedInitialPath.current) {
       fittedInitialPath.current = true
@@ -301,7 +332,11 @@ export default function Graph({ id, graphQuery, version }: { id: string; graphQu
 
   function zoom(factor: number) {
     const cy = core.current
-    if (cy) cy.zoom({ level: cy.zoom() * factor, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } })
+    if (!cy) return
+    const zoom = cy.zoom()
+    const pan = cy.pan()
+    const center = { x: (cy.width() / 2 - pan.x) / zoom, y: (cy.height() / 2 - pan.y) / zoom }
+    moveViewport(cy, Math.min(cy.maxZoom(), Math.max(cy.minZoom(), zoom * factor)), center, true)
   }
   function applyFocus(value: string, selectionKey = '') {
     const focus = value.trim().toUpperCase()
@@ -349,7 +384,7 @@ export default function Graph({ id, graphQuery, version }: { id: string; graphQu
         </form>
         {hasTracePanel && <GraphTrace key={scope} accounts={data?.nodes ?? []} path={path} request={trace}
           onTrace={(source, target, order) => visit({ selectionKey: '', trace: { source, target, order } })}
-          onFit={() => { if (core.current) fitGraph(core.current, core.current.elements('.traced')) }}
+          onFit={() => { if (core.current) fitGraph(core.current, core.current.elements('.traced'), true) }}
           onExport={format => {
             if (data && trace && path?.length) exportGraphPath(format, trace, data, path, {
               focus, since: iso(appliedSince), until: iso(appliedUntil), selectedTransfer: transfer?.id ?? '',
@@ -361,22 +396,24 @@ export default function Graph({ id, graphQuery, version }: { id: string; graphQu
         <div className="graph-box">
           <div className="graph-canvas" ref={canvas} aria-label="Directed transaction graph" />
           {!data?.nodes.length && <div className="graph-blank"><Network size={26} /><span>{data || result.error ? 'No accounts in this view.' : 'Loading graph…'}</span></div>}
-          <div className="graph-controls"><button aria-label="Zoom in" className="icon-button" onClick={() => zoom(1.25)}><Plus size={16} /></button><button aria-label="Zoom out" className="icon-button" onClick={() => zoom(.8)}><Minus size={16} /></button><button aria-label="Fit graph" className="icon-button" onClick={() => { if (core.current) fitGraph(core.current) }}><Focus size={16} /></button></div>
+          <div className="graph-controls"><button aria-label="Zoom in" className="icon-button" onClick={() => zoom(1.25)}><Plus size={16} /></button><button aria-label="Zoom out" className="icon-button" onClick={() => zoom(.8)}><Minus size={16} /></button><button aria-label="Fit graph" className="icon-button" onClick={() => { if (core.current) fitGraph(core.current, undefined, true) }}><Focus size={16} /></button></div>
         </div>
         <aside className="graph-inspector" aria-label="Graph element details">
           <div className="graph-inspector-header"><h3>{account ? 'Account' : transfer ? 'Transfer' : 'Selection'}</h3>
             {selectionKey && <button className="icon-button" aria-label="Clear selection" onClick={() => select('')}><X size={15} /></button>}
           </div>
-          {account ? <AccountDetails account={account} transfers={transfers} onSelect={select}
-            onFocus={account.id !== focus ? () => applyFocus(account.id, nodeKey(account.id)) : undefined} />
-            : transfer ? <TransferDetails transfer={transfer} onSelect={select} />
-            : missingSelection ? <div className="graph-missing">
-              <p>This record is outside the current graph view.</p>
-              <a className="button secondary" href={selectionKey.startsWith('edge:') ? '#transactions/' + selectionKey.slice(5) : '#accounts/' + selectionKey.slice(5)}>
-                {selectionKey.startsWith('edge:') ? 'Open transaction details' : 'Open account details'}
-              </a>
-            </div>
-            : <Empty icon={false}>{selectionKey ? 'Loading selected record…' : 'Select an account or transfer.'}</Empty>}
+          <div className="graph-inspector-content" key={selectionKey}>
+            {account ? <AccountDetails account={account} transfers={transfers} onSelect={select}
+              onFocus={account.id !== focus ? () => applyFocus(account.id, nodeKey(account.id)) : undefined} />
+              : transfer ? <TransferDetails transfer={transfer} onSelect={select} />
+              : missingSelection ? <div className="graph-missing">
+                <p>This record is outside the current graph view.</p>
+                <a className="button secondary" href={selectionKey.startsWith('edge:') ? '#transactions/' + selectionKey.slice(5) : '#accounts/' + selectionKey.slice(5)}>
+                  {selectionKey.startsWith('edge:') ? 'Open transaction details' : 'Open account details'}
+                </a>
+              </div>
+              : <Empty icon={false}>{selectionKey ? 'Loading selected record…' : 'Select an account or transfer.'}</Empty>}
+          </div>
           {!!data?.nodes.length && <div className="graph-pickers">
             <label className="graph-select">Account<select aria-label="Select a graph node" value={account?.id ?? ''} onChange={e => select(e.target.value ? nodeKey(e.target.value) : '')}>
               <option value="">Choose an account</option>{data.nodes.map(node => <option key={node.id}>{node.id}</option>)}
