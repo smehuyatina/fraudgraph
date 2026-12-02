@@ -20,3 +20,5 @@
 - Expose the configured Elliptic2 disk index through read-only, loopback-only lookups. Keep source edge order deterministic by neighbor and transaction ID. Preserve unsigned IDs as decimal strings across the API and browser.
 - Use a cluster-only fragment for a link from an Elliptic2 research result. The link opens outgoing edges from the active local index, whose source manifest appears in the lookup panel.
 - Use the URL fragment as the source of truth for indexed cluster, direction and page. An edge source opens its outgoing neighborhood, and an edge target opens its incoming neighborhood. Keep older cluster-only links compatible with the outgoing first page.
+
+- Pair each rule's recorded detector explanation with a conditional interpretation in the frontend. Keep the original evidence, transfer links and severity together in the alert detail. Graph viewport and selection transitions follow the operating system's reduced-motion setting.
