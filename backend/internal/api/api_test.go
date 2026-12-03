@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -93,6 +94,36 @@ func TestAPIAndStream(t *testing.T) {
 		if w := call("GET", path, "", true); w.Code != 200 {
 			t.Fatal(path, w.Body.String())
 		}
+	}
+	readGraph := func(params string) []transaction {
+		t.Helper()
+		w := call("GET", "/api/v1/graph?"+params, "", true)
+		var graph struct{ Edges []transaction }
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &graph) != nil {
+			t.Fatalf("unexpected graph response: %d %s", w.Code, w.Body.String())
+		}
+		return graph.Edges
+	}
+	edges := readGraph("limit=3")
+	if len(edges) != 3 {
+		t.Fatalf("expected three settled graph edges, got %d", len(edges))
+	}
+	pinned := edges[2]
+	params := "transaction=" + url.QueryEscape(pinned.ID)
+	if selected := readGraph("limit=1&" + params); len(selected) != 1 || selected[0].ID != pinned.ID {
+		t.Fatalf("explicit transfer must occupy the first slot within the limit: %v", selected)
+	}
+	if selected := readGraph("limit=3&" + params); len(selected) != 3 || selected[0].ID != pinned.ID ||
+		selected[1].ID == pinned.ID || selected[2].ID == pinned.ID {
+		t.Fatalf("explicit transfer must appear exactly once: %v", selected)
+	}
+	for _, edge := range readGraph(params + "&since=" + url.QueryEscape(pinned.Timestamp.Add(time.Second).Format(time.RFC3339Nano))) {
+		if edge.ID == pinned.ID {
+			t.Fatal("explicit transfer bypassed the time filter")
+		}
+	}
+	if w := call("GET", "/api/v1/graph?transaction=%2F", "", true); w.Code != http.StatusBadRequest {
+		t.Fatal(w.Code, w.Body.String())
 	}
 	r, _, err := websocket.Dial(ctx, strings.Replace(server.URL, "http:", "ws:", 1)+"/api/v1/stream", &websocket.DialOptions{Subprotocols: []string{"fg.v1", "fg.token.dGVzdA"}, HTTPHeader: http.Header{"Origin": []string{"https://untrusted.invalid"}}})
 	if r != nil {

@@ -21,10 +21,11 @@ export class APIError extends Error {
   }
 }
 
-export async function api<T>(path: string, options?: RequestInit): Promise<T> {
+export async function api<T>(path: string, options?: RequestInit, format?: 'text'): Promise<T> {
   const headers = new Headers(options?.headers)
   if (token) headers.set('Authorization', 'Bearer ' + token)
   const response = await fetch('/api/v1' + path, { ...options, headers })
+  if (response.ok && format === 'text') return await response.text() as T
   const body = await response.json().catch(() => ({}))
   if (!response.ok) throw new APIError(body.error || 'Request failed (' + response.status + ')', response.status)
   return body as T
@@ -38,7 +39,7 @@ export function query(values: Record<string, string | number | undefined>) {
   return '?' + params.toString()
 }
 export const levels: Level[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
-export const colors: Record<Level, string> = { LOW: '#52806d', MEDIUM: '#597d9c', HIGH: '#b18147', CRITICAL: '#a94a59' }
+export const colors: Record<Level, string> = { LOW: '#757575', MEDIUM: '#787878', HIGH: '#878787', CRITICAL: '#5f5f5f' }
 export const integer = (n: number) => new Intl.NumberFormat('en-US').format(n)
 export const compact = (n: number) => new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 export function money(n: number, currency: string, abbreviated = false) {

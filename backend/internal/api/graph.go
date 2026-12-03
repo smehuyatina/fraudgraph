@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"fraudgraph/internal/models"
 )
 
 func (s *Server) graph(w http.ResponseWriter, r *http.Request) {
@@ -34,6 +36,11 @@ func (s *Server) graph(w http.ResponseWriter, r *http.Request) {
 	}
 	in := s.snapshot()
 	id := q.Get("account")
+	requestedTransfer := q.Get("transaction")
+	if requestedTransfer != "" && !models.ValidID(requestedTransfer) {
+		fail(w, 400, "invalid graph transaction ID")
+		return
+	}
 	if id != "" && in.graph.Nodes[id] == nil {
 		fail(w, 404, "account not found")
 		return
@@ -58,16 +65,28 @@ func (s *Server) graph(w http.ResponseWriter, r *http.Request) {
 	if id != "" {
 		add(id)
 	}
+	visible := func(t models.Transaction) bool {
+		return t.Status == "settled" &&
+			(since.IsZero() || !t.Timestamp.Before(since)) &&
+			(until.IsZero() || !t.Timestamp.After(until)) &&
+			(id == "" || t.Sender == id || t.Receiver == id)
+	}
+	appendEdge := func(t models.Transaction) {
+		add(t.Sender)
+		add(t.Receiver)
+		edges = append(edges, in.transaction(t))
+	}
+	if t, ok := in.rows[requestedTransfer]; ok && visible(t) {
+		appendEdge(t)
+	}
 	// Prioritize evidence so an unfiltered overview surfaces current indicators.
 	for _, flagged := range []bool{true, false} {
 		for index := len(in.graph.Rows) - 1; index >= 0 && len(edges) < take; index-- {
 			t := in.graph.Rows[index]
-			if (len(in.byTx[t.ID]) > 0) != flagged || t.Status != "settled" || (!since.IsZero() && t.Timestamp.Before(since)) || (!until.IsZero() && t.Timestamp.After(until)) || (id != "" && t.Sender != id && t.Receiver != id) {
+			if t.ID == requestedTransfer || (len(in.byTx[t.ID]) > 0) != flagged || !visible(t) {
 				continue
 			}
-			add(t.Sender)
-			add(t.Receiver)
-			edges = append(edges, in.transaction(t))
+			appendEdge(t)
 		}
 	}
 	write(w, 200, map[string]any{"nodes": nodes, "edges": edges, "total_accounts": len(in.graph.Nodes), "revision": in.revision, "as_of": in.graph.End})

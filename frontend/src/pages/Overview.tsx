@@ -1,9 +1,11 @@
-import { Activity, ArrowRight } from 'lucide-react'
+import { useState } from 'react'
+import { Activity, ArrowRight, Download, Network as GraphIcon, Play, Square } from 'lucide-react'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Heading, Panel, PanelHeader, Problem, TxTable } from '../components/ui'
 import { useData } from '../hooks/useData'
-import { clock, colors, compact, dateTime, integer, levels, money } from '../services/api'
-import type { Network, OverviewMetrics, Page, Transaction } from '../types'
+import { clock, colors, compact, dateTime, integer, levels, money, post } from '../services/api'
+import { defaultSimulation, loadDemoTransactions } from '../services/simulation'
+import type { Network, OverviewMetrics, Page, SimulationState, Transaction } from '../types'
 
 const axisTick = { fill: 'var(--muted)', fontFamily: 'var(--font-mono)', fontSize: 11 }
 const tooltipStyle = {
@@ -13,7 +15,32 @@ const tooltipStyle = {
   fontSize: 'var(--text-data)',
 }
 
-export function Overview({ version, network }: { version: string; network?: Network }) {
+export function Overview({ version, auth, network, refresh }: { version: string; auth: number; network?: Network; refresh: () => void }) {
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState<Error>()
+  const simulation = useData<SimulationState>('/simulation', version)
+  const index = useData<{ configured: boolean }>('/elliptic2/index', auth)
+  const active = simulation.data?.status === 'running' || simulation.data?.status === 'paused'
+
+  async function run(action: 'load' | 'toggle') {
+    setPending(true)
+    setError(undefined)
+    setMessage('')
+    try {
+      if (action === 'load') {
+        setMessage(await loadDemoTransactions())
+      } else {
+        await post(active ? '/simulation/stop' : '/simulation/start', active ? undefined : defaultSimulation)
+        setMessage(active ? 'Live simulation stopped.' : 'Live simulation started over TCP.')
+      }
+    } catch (issue) {
+      setError(issue as Error)
+    } finally {
+      refresh()
+      setPending(false)
+    }
+  }
   const metrics = useData<OverviewMetrics>('/metrics', version)
   const tx = useData<Page<Transaction>>('/transactions?limit=7', version)
   const m = metrics.data
@@ -31,7 +58,19 @@ export function Overview({ version, network }: { version: string; network?: Netw
 
   return <>
     <Heading title="Overview" subtitle="Transaction activity and risk signals across the network." actions={<a className="button primary" href="#simulation">Simulation controls <ArrowRight size={14} /></a>} />
-    <Problem error={metrics.error || tx.error} />
+    <Problem error={error || simulation.error || simulation.data?.error || metrics.error || tx.error} />
+    <Panel className="overview-demo"><PanelHeader title="Demos" />
+      <div className="panel-body toolbar flush">
+        <button className="button primary" disabled={pending || active || !simulation.data} onClick={() => void run('load')}><Download size={15} />Load demo data</button>
+        <button className="button secondary" disabled={pending || !simulation.data} onClick={() => void run('toggle')}>
+          {active ? <><Square size={14} />Stop live simulation</> : <><Play size={15} />Start live simulation</>}
+        </button>
+        <a className="button secondary" href="#blockchain-intelligence/23650?direction=incoming"><GraphIcon size={15} />Open Elliptic2 demo</a>
+        {index.data?.configured === false && <small className="muted">Elliptic2 requires a local index.</small>}
+        {pending && <small role="status">Working…</small>}
+        {message && <small role="status">{message}</small>}
+      </div>
+    </Panel>
     <dl className="panel kpi-strip" aria-label="Network metrics">{stats.map(({ label, value, meta }) => <div className="kpi" key={label}>
       <dt>{label}</dt><dd><span className="kpi-value">{value}</span><small title={meta}>{meta}</small></dd>
     </div>)}</dl>
@@ -48,7 +87,7 @@ export function Overview({ version, network }: { version: string; network?: Netw
               <Line type="linear" dataKey="transactions" name="Transactions" stroke="var(--chart-primary)" strokeWidth={1.5} dot={chart.length === 1} isAnimationActive={false} />
               <Line type="linear" dataKey="flagged" name="Linked to findings" stroke="var(--chart-secondary)" strokeWidth={1.5} strokeDasharray="4 3" dot={chart.length === 1} isAnimationActive={false} />
             </LineChart>
-          </ResponsiveContainer> : <div className="chart-empty"><Activity size={20} /><span>Waiting for transaction activity</span><a href="#simulation">Start a simulation</a></div>}
+          </ResponsiveContainer> : <div className="chart-empty"><Activity size={20} /><span>Waiting for transaction activity</span></div>}
         </div>
         <div className="chart-legend"><span><i className="legend-mark line primary" />Transactions</span><span><i className="legend-mark line secondary" />Linked to findings</span></div>
       </Panel>

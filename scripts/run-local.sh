@@ -7,5 +7,8 @@ if [ ! -f "$FG_WEB_ROOT/index.html" ]; then
   printf '%s\n' 'Build the frontend with npm ci && npm run build in frontend/.' >&2
   exit 1
 fi
+if [ "${FG_DATASET_ROOT+x}" != x ]; then
+  export FG_DATASET_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/fraudgraph/uploads"
+fi
 cd "$root/backend"
 exec go run ./cmd/fraudgraph

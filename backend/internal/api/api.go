@@ -16,7 +16,10 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
+	"fraudgraph/internal/chainabuse"
+	"fraudgraph/internal/datasets"
 	"fraudgraph/internal/detection"
+	"fraudgraph/internal/ellipticindex"
 	"fraudgraph/internal/investigation"
 	"fraudgraph/internal/middleware"
 	"fraudgraph/internal/models"
@@ -27,6 +30,10 @@ import (
 )
 
 type Server struct {
+	background *ellipticindex.Index
+	chainabuse *chainabuse.Client
+	datasets   *datasets.Store
+	scanner    *datasets.Scanner
 	workflow   sync.Mutex
 	agent      *investigation.Agent
 	evaluation []byte
@@ -53,6 +60,10 @@ func New(ctx context.Context, p *processing.Processor, n *networking.Network, si
 
 func (s *Server) Mount(mux *http.ServeMux) {
 	routes := http.NewServeMux()
+	s.mountDatasets(routes)
+	s.mountScans(routes)
+	s.mountIntelligence(routes)
+	s.mountElliptic2(routes)
 	route := func(pattern string, h http.HandlerFunc) { routes.HandleFunc(pattern, h) }
 	route("GET /api/v1/accounts", s.accounts)
 	route("GET /api/v1/accounts/{id}", s.account)
@@ -82,7 +93,7 @@ func (s *Server) Mount(mux *http.ServeMux) {
 		if raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
 			token = raw
 		}
-		if r.URL.Path == "/api/v1/stream" {
+		if r.URL.Path == "/api/v1/stream" || strings.HasPrefix(r.URL.Path, "/api/v1/scans/") && strings.HasSuffix(r.URL.Path, "/stream") {
 			for part := range strings.SplitSeq(strings.Join(r.Header.Values("Sec-WebSocket-Protocol"), ","), ",") {
 				part = strings.TrimSpace(part)
 				if raw, ok := strings.CutPrefix(part, "fg.token."); ok {

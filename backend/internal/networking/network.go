@@ -51,7 +51,9 @@ type Network struct {
 	token       string
 	wg          sync.WaitGroup
 	connections atomic.Int64
-	messages    atomic.Uint64
+	tcpMu       sync.Mutex
+	tcpStats    TCPStats
+	tcpNext     int
 	failures    atomic.Uint64
 	packets     atomic.Uint64
 	mu          sync.Mutex
@@ -78,7 +80,7 @@ func Start(ctx context.Context, tcpAddr, udpAddr, token string, p *processing.Pr
 		tcp.Close()
 		return nil, err
 	}
-	n := &Network{TCP: tcp, UDP: udp, p: p, token: token, streams: make(map[string]*sequence)}
+	n := &Network{TCP: tcp, UDP: udp, p: p, token: token, streams: make(map[string]*sequence), tcpStats: TCPStats{Listening: true, Port: tcp.Addr().(*net.TCPAddr).Port}}
 	context.AfterFunc(ctx, func() { tcp.Close(); udp.Close() })
 	n.wg.Go(func() { n.serveTCP(ctx) })
 	n.wg.Go(func() { n.serveUDP(ctx) })
@@ -88,6 +90,11 @@ func Start(ctx context.Context, tcpAddr, udpAddr, token string, p *processing.Pr
 func (n *Network) Wait() { n.wg.Wait() }
 
 func (n *Network) serveTCP(ctx context.Context) {
+	defer func() {
+		n.tcpMu.Lock()
+		n.tcpStats.Listening = false
+		n.tcpMu.Unlock()
+	}()
 	slots := make(chan struct{}, 128)
 	for {
 		c, err := n.TCP.Accept()
@@ -102,14 +109,21 @@ func (n *Network) serveTCP(ctx context.Context) {
 		select {
 		case slots <- struct{}{}:
 			n.connections.Add(1)
+			n.observeTCP("connected", "")
 			n.wg.Go(func() {
-				defer func() { <-slots; n.connections.Add(-1); c.Close() }()
+				defer func() {
+					<-slots
+					n.connections.Add(-1)
+					c.Close()
+					n.observeTCP("disconnected", "")
+				}()
 				stop := context.AfterFunc(ctx, func() { c.Close() })
 				defer stop()
 				n.client(ctx, c)
 			})
 		default:
 			n.failures.Add(1)
+			n.observeTCP("connection_limit", "")
 			c.Close()
 		}
 	}
@@ -122,10 +136,10 @@ func (n *Network) client(ctx context.Context, c net.Conn) {
 		if err != nil {
 			if !errors.Is(err, io.EOF) && ctx.Err() == nil {
 				n.failures.Add(1)
+				n.observeTCP("read_error", "")
 			}
 			return
 		}
-		n.messages.Add(1)
 		var in Envelope
 		r := processing.Result{Status: "rejected"}
 		switch {
@@ -150,9 +164,11 @@ func (n *Network) client(ctx context.Context, c net.Conn) {
 		if r.Error != "" {
 			n.failures.Add(1)
 		}
+		n.observeTCP(r.Status, r.ID)
 		c.SetWriteDeadline(time.Now().Add(3 * time.Second))
 		if WriteFrame(c, r) != nil {
 			n.failures.Add(1)
+			n.observeTCP("ack_write_error", r.ID)
 			return
 		}
 	}
@@ -259,24 +275,24 @@ func (n *Network) observe(p Telemetry) {
 }
 
 type Stats struct {
-	Throughput  float64    `json:"transactions_per_second"`
-	Connections int64      `json:"tcp_connections"`
-	Messages    uint64     `json:"tcp_messages_received"`
-	Packets     uint64     `json:"udp_packets_received"`
-	Expected    uint64     `json:"udp_expected"`
-	Lost        uint64     `json:"udp_missing"`
-	Loss        float64    `json:"udp_loss_percent"`
-	Reordered   uint64     `json:"udp_out_of_order"`
-	Errors      uint64     `json:"network_errors"`
-	Last        Telemetry  `json:"telemetry"`
-	LastAt      *time.Time `json:"telemetry_received_at"`
+	Throughput  float64 `json:"transactions_per_second"`
+	Connections int64   `json:"tcp_connections"`
+	TCPStats
+	Packets   uint64     `json:"udp_packets_received"`
+	Expected  uint64     `json:"udp_expected"`
+	Lost      uint64     `json:"udp_missing"`
+	Loss      float64    `json:"udp_loss_percent"`
+	Reordered uint64     `json:"udp_out_of_order"`
+	Errors    uint64     `json:"network_errors"`
+	Last      Telemetry  `json:"telemetry"`
+	LastAt    *time.Time `json:"telemetry_received_at"`
 	processing.Activity
 }
 
 func (n *Network) Stats() Stats {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	s := Stats{Throughput: math.Float64frombits(n.throughput.Load()), Connections: n.connections.Load(), Messages: n.messages.Load(), Packets: n.packets.Load(), Expected: n.expected, Lost: n.lost, Reordered: n.reordered, Errors: n.failures.Load(), Last: n.last, Activity: n.p.Activity()}
+	s := Stats{Throughput: math.Float64frombits(n.throughput.Load()), Connections: n.connections.Load(), TCPStats: n.snapshotTCP(), Packets: n.packets.Load(), Expected: n.expected, Lost: n.lost, Reordered: n.reordered, Errors: n.failures.Load(), Last: n.last, Activity: n.p.Activity()}
 	if n.expected > 0 {
 		s.Loss = 100 * float64(n.lost) / float64(n.expected)
 	}

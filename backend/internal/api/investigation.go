@@ -110,12 +110,12 @@ func (s *Server) investigation(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if mode != "ollama_assisted" {
-			limitations = append(limitations, "Local AI was unavailable or returned an invalid response. The deterministic report is available below.")
+			limitations = append(limitations, "Local AI was unavailable or returned an invalid response. The report uses the application’s rules.")
 		}
 	}
-	if len(calls) == 0 {
+	if mode == "deterministic" {
 		for _, name := range []string{"get_risk_score", "get_detection_evidence"} {
-			calls = append(calls, investigation.Call{Name: name, Evidence: tools[name]()})
+			calls = append(calls, investigation.Call{Name: name, Source: "report", Status: "completed", Evidence: tools[name]()})
 		}
 	}
 	write(w, 200, map[string]any{"mode": mode, "account": profile, "evidence": findings, "summary": summary(focus), "tool_calls": calls, "limitations": limitations})

@@ -47,10 +47,27 @@ export function TxTable({ rows, detailed = false, sort = 'time' }: { rows: Trans
       <td><a className="mono" href={'#accounts/' + tx.sender}>{tx.sender}</a></td><td><a className="mono" href={'#accounts/' + tx.receiver}>{tx.receiver}</a></td>
       <td className="numeric mono">{money(tx.amount_minor, tx.currency)} <small>{tx.currency}</small></td><td><Severity level={tx.risk_level} /></td>{detailed && <td className="status-cell">{tx.status}</td>}</tr>)}</tbody></table></div>
 }
+const findingRisks = new Map([
+  ['circular_flow', 'A transfer loop can make the source or purpose of funds harder to trace. Check whether each leg had a legitimate reason.'],
+  ['rapid_intermediary', 'An account that quickly forwards funds from several senders could be used as a pass-through for stolen or illicit funds. Check who supplied the funds and who received them.'],
+  ['repeated_small_payments', 'A large amount may have been split into smaller transfers to attract less attention. Review the combined amount and the purpose of the payments.'],
+  ['velocity_spike', 'An unusual burst of outgoing transfers can indicate an account takeover or an attempt to move funds before a hold. Compare the burst with the account’s normal activity.'],
+  ['dense_ring', 'A group that frequently transfers funds within itself could be coordinating to hide who ultimately benefits. Check the links between the accounts and the purpose of the transfers.'],
+])
+
 export function Evidence({ finding }: { finding: Finding }) {
   return <div className="evidence">
-    <p>{finding.explanation}</p>
+    <dl className="finding-explanation">
+      <div><dt>What was detected</dt><dd>{finding.explanation}</dd></div>
+      <div><dt>Why it matters</dt><dd>{findingRisks.get(finding.type) ??
+        'Review the attached evidence and the purpose of the transfers to assess the risk.'}</dd></div>
+    </dl>
+    <dl className="facts"><div><dt>Rule</dt><dd>{human(finding.type)}</dd></div>
+      <div><dt>Rule risk points</dt><dd>+{finding.risk_contribution}</dd></div></dl>
+    <p className="finding-note">This pattern calls for review. Confirm the context before drawing a conclusion.</p>
+    <h3>Measurements and rule thresholds</h3>
     <dl className="facts">{Object.entries(finding.evidence).map(([key, value]) => <div key={key}><dt>{human(key)}</dt><dd className="mono">{typeof value === 'number' ? Number(value.toPrecision(6)).toLocaleString('en-US') : typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd></div>)}</dl>
+    <h3>Triggering transactions</h3>
     <div className="chips">{finding.transactions.map(id => <a className="chip mono" key={id} href={'#transactions/' + id}>{id}</a>)}</div>
   </div>
 }

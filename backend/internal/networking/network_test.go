@@ -42,6 +42,31 @@ func TestSocketProtocols(t *testing.T) {
 	if _, err := ReadFrame(c); err == nil {
 		t.Fatal("oversized frame was not rejected")
 	}
+	// A client can lose a connection in the middle of the next frame.
+	interrupted, err := net.Dial("tcp", n.TCP.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := interrupted.Write([]byte{0, 0, 0, 16, '{'}); err != nil {
+		t.Fatal(err)
+	}
+	interrupted.Close()
+
+	reconnected, err := net.Dial("tcp", n.TCP.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reconnected.Close()
+	reconnected.SetDeadline(time.Now().Add(2 * time.Second))
+	if err := WriteFrame(reconnected, Envelope{"secret", tx}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := ReadFrame(reconnected)
+	var repeat processing.Result
+	if err != nil || models.Decode(bytes.NewReader(raw), &repeat) != nil || repeat.Status != "duplicate" {
+		t.Fatalf("reconnected client got %s %v", raw, err)
+	}
+
 	u, err := net.Dial("udp", n.UDP.LocalAddr().String())
 	if err != nil {
 		t.Fatal(err)
@@ -53,8 +78,8 @@ func TestSocketProtocols(t *testing.T) {
 	until := time.Now().Add(time.Second)
 	for {
 		s := n.Stats()
-		if s.Packets == 3 && s.Reordered == 1 {
-			if s.Lost != 1 || s.Loss != 25 || s.Expected != 4 || s.Messages != 3 || s.Errors != 2 {
+		if s.Packets == 3 && s.Reordered == 1 && s.Errors >= 3 {
+			if s.Lost != 1 || s.Loss != 25 || s.Expected != 4 || s.Messages != 4 || s.Accepted != 1 || s.Duplicates != 2 || s.Rejected != 1 || s.Retries != 0 || !s.Listening || s.Port != n.TCP.Addr().(*net.TCPAddr).Port || s.Errors != 3 {
 				t.Fatalf("%+v", s)
 			}
 			break
@@ -63,5 +88,30 @@ func TestSocketProtocols(t *testing.T) {
 			t.Fatalf("%+v", s)
 		}
 		time.Sleep(time.Millisecond)
+	}
+}
+
+func TestRecentTCPEventsStayBounded(t *testing.T) {
+	var n Network
+	for i := range recentTCPEvents + 2 {
+		kind := "connected"
+		if i >= 2 {
+			kind = "accepted"
+		}
+		n.observeTCP(kind, "tx")
+	}
+	stats := n.snapshotTCP()
+	if len(stats.Events) != recentTCPEvents || stats.Accepted != recentTCPEvents || stats.Messages != stats.Accepted {
+		t.Fatalf("%+v", stats)
+	}
+	for _, event := range stats.Events {
+		if event.Kind != "accepted" {
+			t.Fatal(event)
+		}
+	}
+	n.observeTCP("read_error", "invalid id")
+	events := n.snapshotTCP().Events
+	if events[0].Kind != "read_error" || events[0].TransactionID != "" || stats.Events[0].Kind != "accepted" {
+		t.Fatal("latest event missing, contains unsafe text or changed the earlier snapshot")
 	}
 }

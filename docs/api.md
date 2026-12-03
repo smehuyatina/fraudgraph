@@ -16,14 +16,14 @@ Base URL for development is `http://127.0.0.1:8080`. REST uses JSON except file 
 | GET `/api/v1/alerts/{id}` | Collection envelope with one alert. |
 | PATCH `/api/v1/alerts/{id}` | JSON `{"status":"investigating"}`. |
 | GET `/api/v1/metrics` | Overview counts, settled volume by currency, event timeline and sampled throughput. |
-| GET `/api/v1/network` | Real connection/frame/datagram counters, estimated UDP loss and latest received telemetry, plus queue depth, active workers and local commit-derived throughput. |
+| GET `/api/v1/network` | Listening status and port, TCP outcome counts and the latest 32 TCP events, UDP sequencing and telemetry, and local processing activity. |
 | GET `/api/v1/evaluation` | Measured model report, or 404 when no artifact is loaded. |
 | GET `/api/v1/simulation` | State, configuration and sent count. |
 | POST `/api/v1/simulation/start` | JSON `{"accounts":128,"rate":20,"seed":42,"scenario":"mixed"}`. Optional fixed `start_at` RFC3339, at least 40 minutes before wall time. |
 | POST `/api/v1/simulation/pause`, `/resume`, `/stop` | State changes, with no body. Pause can complete an already in-flight event. |
 | POST `/api/v1/simulation/reset` | Stops the run and clears the active transaction dataset and alert statuses. |
 | POST `/api/v1/simulation/import?format=json\|csv` | Raw JSON array or CSV payload. 1–1000 rows, up to 1 MiB. Validates the file before sending records over TCP. Reports ACKs per row. An interrupted import may commit a prefix. Retry with the original IDs and unchanged payload. |
-| POST `/api/v1/investigations` | JSON `{"account_id":"AC-00001","question":"Review its risk","use_ai":false}`. Returns mode, account, evidence, summary, tool calls and limitations. |
+| POST `/api/v1/investigations` | JSON `{"account_id":"AC-00001","question":"Review its risk","use_ai":false}`. Returns mode, account, evidence, summary, tool calls and limitations. Each tool entry includes its source and execution status. |
 | WS `/api/v1/stream` | Same-origin server stream. Sends `{"type":"snapshot","revision":42,"network":{…}}` on connect and about once per second. Refetch REST views after a revision change. Offers subprotocol `fg.v1`. Browsers with a token also offer `fg.token.<base64url-encoded UTF-8 token>`. |
 
 Transaction shape:

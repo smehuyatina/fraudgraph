@@ -34,7 +34,7 @@ func (b *Bucket) Allow() bool {
 }
 func Deadline(h http.Handler, d time.Duration) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/stream" {
+		if r.URL.Path == "/api/v1/stream" || strings.HasPrefix(r.URL.Path, "/api/v1/scans/") && strings.HasSuffix(r.URL.Path, "/stream") {
 			h.ServeHTTP(w, r)
 			return
 		}
