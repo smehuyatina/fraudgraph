@@ -187,7 +187,6 @@ export default function Datasets({ library, auth, banking, blockchain, initialCl
   const total = files.reduce((sum, file) => sum + file.size, 0)
   return <>
     <h1>{banking ? 'Banking Intelligence' : blockchain ? 'Blockchain Intelligence' : library ? 'Dataset Library' : 'Data Scanner'}</h1>
-    {blockchain && <p>Preview an Elliptic upload to choose a compatible graph profile.</p>}
     {banking && <p>Preview a stored CSV and map columns to run the account-level fraud rules.</p>}
     {issue && <p role="alert">{issue}</p>}
     {notice && <p role="status">{notice}</p>}

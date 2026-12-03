@@ -154,9 +154,9 @@ function EllipticResult({ graph }: { graph: EllipticGraph }) {
       ],
       layout: { name: 'breadthfirst', directed: true, roots: ['tx:' + graph.neighborhood_root], padding: 24 },
       style: [
-        { selector: 'node', style: { label: 'data(label)', 'font-size': 10, 'background-color': '#517eab', 'text-valign': 'bottom' } },
-        { selector: 'edge', style: { 'curve-style': 'bezier', 'target-arrow-shape': 'triangle', 'target-arrow-color': '#596d80', 'line-color': '#596d80', width: 1 } },
-        { selector: 'node:selected', style: { 'border-width': 3, 'border-color': '#1c3c5b' } },
+        { selector: 'node', style: { label: 'data(label)', 'font-size': 10, 'background-color': '#787878', 'text-valign': 'bottom' } },
+        { selector: 'edge', style: { 'curve-style': 'bezier', 'target-arrow-shape': 'triangle', 'target-arrow-color': '#6a6a6a', 'line-color': '#6a6a6a', width: 1 } },
+        { selector: 'node:selected', style: { 'border-width': 3, 'border-color': '#373737' } },
       ],
     })
     instance.on('tap', 'node', event => setSelected(event.target.data('info')))
@@ -187,8 +187,8 @@ function ResearchResult({ research }: { research: Research }) {
       ],
       layout: { name: 'circle', padding: 24 },
       style: [
-        { selector: 'node', style: { 'background-color': '#517eab', label: 'data(label)', 'font-size': 10 } },
-        { selector: 'edge', style: { 'curve-style': 'bezier', 'target-arrow-shape': 'triangle', 'target-arrow-color': '#596d80', 'line-color': '#596d80', width: 1 } },
+        { selector: 'node', style: { 'background-color': '#787878', label: 'data(label)', 'font-size': 10 } },
+        { selector: 'edge', style: { 'curve-style': 'bezier', 'target-arrow-shape': 'triangle', 'target-arrow-color': '#6a6a6a', 'line-color': '#6a6a6a', width: 1 } },
       ],
     })
     cy.on('tap', 'node', event => setNode(event.target.data('label')))
@@ -264,7 +264,7 @@ function ModelResult({ model }: { model: Model }) {
       <LineChart data={m.precision_recall} margin={{ top: 12, right: 20, bottom: 20, left: 6 }}>
         <XAxis type="number" dataKey="recall" domain={[0, 1]} label={{ value: 'Recall', position: 'insideBottom', offset: -12 }} />
         <YAxis type="number" domain={[0, 1]} label={{ value: 'Precision', angle: -90, position: 'insideLeft' }} />
-        <Tooltip /><Line type="linear" dataKey="precision" dot={false} stroke="#254e73" isAnimationActive={false} />
+        <Tooltip /><Line type="linear" dataKey="precision" dot={false} stroke="#484848" isAnimationActive={false} />
       </LineChart>
     </ResponsiveContainer></div>
     <ul>{model.limitations.map(item => <li key={item}>{item}</li>)}</ul>

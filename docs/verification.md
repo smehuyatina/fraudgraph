@@ -409,3 +409,35 @@ Uploaded the candidate to the existing private repository on `codex/scanner-grap
 On macOS ARM64 with Node 24.22.3 and Go 1.27.4, TypeScript and the Vite production build passed, along with all 14 Playwright tests, `go vet ./...` and `go test -race -count=1 ./...`. Browser coverage checked all five known detector types and an unknown-type fallback with a mocked response. The full-stack test used the synthetic import and verified the recorded risk explanation, potential impact, alert status change, graph canvas background and reduced-motion styles. The Vite build emitted existing Lucide client-directive warnings.
 
 Chromium verified the running loopback demo at port 18082 at 1440 px and 390 px. The browser exercised graph zoom and fit, transfer selection, live alert expansion and the reduced-motion setting. Captured both views at both widths for visual review. No page errors, graph transition warnings or horizontal overflow were observed in those checks. This phase used local verification.
+
+The follow-up review compared the complete working tree with the previous release snapshot and isolated five frontend and test files plus four project records. A fresh npm install, the production build, all 14 Playwright tests, Go vet and Go race tests passed in the isolated clone. The nine files were uploaded in directory-specific commits to draft PR #2. At the final commit `144c410`, [push CI](https://github.com/smehuyatina/fraudgraph/actions/runs/46802098715) and [pull-request CI](https://github.com/smehuyatina/fraudgraph/actions/runs/46802104605) each passed integration and evaluation.
+
+## Final release review on 2026-12-02
+
+Verified the source archive downloaded through GitHub for `codex/scanner-graph-release` at `144c410`. All 123 Git blob hashes matched `codex/graph-motion-review` with no extra files. The executable bit on `scripts/run-local.sh` differed in the archive. The documented `bash scripts/run-local.sh` invocation succeeded with an isolated XDG directory. The console, health endpoint, empty scanner library, private `0700` upload directory and optional-index fallback passed on loopback.
+
+With Node 24.22.3, npm 11.8.0 and Go 1.27.4 on macOS ARM64, the published source passed `npm ci`, `npm run build`, all 14 Playwright tests, `go vet ./...` and `go test -race -count=1 ./...`. GitHub showed all four hosted checks passed with no base conflicts. Marked [PR #2](https://github.com/smehuyatina/fraudgraph/pull/2) ready for review.
+
+## Computer Networks presentation polish on 2026-12-02
+
+macOS ARM64, Apple M4, Go 1.27.4, Node 24.22.3, Playwright Chromium and Python 3.13.15. A fresh loopback launcher used HTTP 18125, TCP 19126 and UDP 19127 with an isolated scan directory and in-memory transactions. `python3 scripts/network-demo.py --cycle --tcp-only` produced three accepted replies, one duplicate on reconnect and one rejection for a zero amount. The server exposed its bound port and the exact outcome counts. The detector found the three-transfer loop, with a two-second elapsed time and 32 points. The dashboard stored three transfers. Chromium traced two of these transfers in chronological order and downloaded the path JSON.
+
+Ollama 0.40.19 with local `qwen2.5:1.5b` selected `get_risk_score` and `get_detection_evidence`. Both completed and the report used the account's recorded 32 points. One observed loopback request took 2.30 s. Chromium checked the Agent Activity panel with real Ollama. The automated browser test checked fallback with model configuration omitted. Go tests covered the bounded additional-evidence round using a local HTTP test double, including repeats and too many requests.
+
+The Elliptic2 Overview link opened 50 incoming rows for cluster 23650 at desktop and mobile sizes against the running indexed preview at port 18082. It reported 196,215,606 rows and source CRC32 `82282fb9`. The earlier process still has the index files open. Its old temporary directory lacks the manifest and cannot start a new indexed process. Earlier index build and latency figures are from the recorded benchmark above. This run exercised an indexed lookup through the UI.
+
+Validation commands were `go vet ./...`, `go test -race -count=1 ./...`, `tsc --noEmit`, `vite build`, `playwright test` and `python -m unittest discover -s ml-engine`. The local Chromium suite passed 16 cases and Python passed 13. Vite emitted the existing Lucide module directive notices. The PostgreSQL test skipped without a disposable database URL. A TShark capture attempt on lo0 reported that opening the BPF device requires capture permissions. No hosted checks were run for this local polish.
+
+## Monochrome console and graph pulse verification
+
+TypeScript, the production Vite build and 17 Playwright Chromium scenarios passed. The loopback preview at 18082 rendered moving pulses on the selected account view. Chromium verified that the overlay clears when reduced motion is enabled, resumes when disabled and follows the resized canvas at 390 px. The desktop render at 1440 px showed separated nodes and legible inspector text. The source color check found no chromatic six-digit hexadecimal colors in the console.
+
+## Indexed Elliptic2 graph
+
+The new preview at port 18128 served the durable 196,215,606-row index. Chromium opened the neighborhood from Overview at 1440 px and 390 px, displayed the first 50 records, selected the grouped edge and retrieved transaction ID 619882. The first page consisted of 50 transfers from cluster 103186 to cluster 23650. Paging opened the next graph from offset 50. The TypeScript check and production build passed. The route test covers graph rendering, shared arrows for repeated endpoints and exact transaction IDs.
+
+## Defense rehearsal on 2026-12-03
+
+Started a fresh loopback instance with the durable Elliptic2 index and local Ollama. The Python client observed three accepted replies, one duplicate after reconnect and one rejection for a zero amount. Chromium opened the circular-flow evidence, traced two chronological transfers and downloaded JSON. Ollama selected risk and detection tools. Graph Explorer displayed 50 incoming and seven outgoing results for cluster 23650, then restored the second page after reload.
+
+Go vet and the full Go race suite passed with a disposable PostgreSQL 17 container. `TestPostgresReplay` passed. A separate, network-isolated Linux ARM64 container captured 26 packets from the synthetic TCP client on loopback. TShark decoded three accepted application replies on the first stream and duplicate and rejected replies on the second stream. Native macOS capture remains permission-limited. The presentation copy uses screenshots from the fresh instance.

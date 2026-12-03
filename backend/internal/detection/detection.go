@@ -135,7 +135,7 @@ func (a *collector) cycles(c Config) {
 					for j := 1; j < len(accounts); j++ {
 						key = min(key, strings.Join(accounts[j:], ">")+">"+strings.Join(accounts[:j], ">"))
 					}
-					a.add(Cycle, key, accounts, append(edges, i), 32, map[string]any{"hops": len(edges) + 1, "elapsed_ms": t.Timestamp.Sub(start.Timestamp).Milliseconds(), "currency": t.Currency}, "A chronological chain of settled transfers returned to its originating account.")
+					a.add(Cycle, key, accounts, append(edges, i), 32, map[string]any{"max_hops": c.CycleDepth, "window_seconds": c.CycleSeconds, "hops": len(edges) + 1, "elapsed_ms": t.Timestamp.Sub(start.Timestamp).Milliseconds(), "currency": t.Currency}, "A chronological chain of settled transfers returned to its originating account.")
 				} else if !slices.Contains(accounts, t.Receiver) {
 					accounts = append(accounts, t.Receiver)
 					edges = append(edges, i)
@@ -226,7 +226,7 @@ func (a *collector) mule(n *graph.Account, c Config) {
 			continue
 		}
 		edges := slices.Concat(f.in[:input], f.out)
-		a.add(Mule, n.ID+"|"+currency, []string{n.ID}, edges, 39, map[string]any{"currency": currency, "fan_in": len(funders), "fan_out": len(recipients), "matched_minor": matched, "credited_minor": credited, "sent_minor": f.sent, "baseline_outgoing_per_window": baseline, "window_seconds": c.MuleSeconds}, "Many counterparties funded an intermediary that rapidly forwarded comparable amounts in the same currency.")
+		a.add(Mule, n.ID+"|"+currency, []string{n.ID}, edges, 39, map[string]any{"currency": currency, "min_funders": 4, "min_recipients": 4, "min_matched_share_percent": 70, "min_baseline_multiplier": 2, "fan_in": len(funders), "fan_out": len(recipients), "matched_minor": matched, "credited_minor": credited, "sent_minor": f.sent, "baseline_outgoing_per_window": baseline, "window_seconds": c.MuleSeconds}, "Many counterparties funded an intermediary that rapidly forwarded comparable amounts in the same currency.")
 	}
 }
 
@@ -275,7 +275,7 @@ func (a *collector) structuring(n *graph.Account, c Config) {
 		if len(p.edges) < c.SmallPaymentCount || float64(len(p.edges)) < 2*float64(p.baseline)/10 {
 			continue
 		}
-		a.add(Structuring, n.ID+"|"+currency, []string{n.ID}, p.edges, 24, map[string]any{"currency": currency, "payment_count": len(p.edges), "total_minor": p.sum, "threshold_minor": c.SmallPaymentMinor, "baseline_per_window": float64(p.baseline) / 10, "window_seconds": c.StructuringSeconds}, "Repeated small outgoing payments exceeded the configured count and the account’s recent small-payment baseline.")
+		a.add(Structuring, n.ID+"|"+currency, []string{n.ID}, p.edges, 24, map[string]any{"currency": currency, "min_payment_count": c.SmallPaymentCount, "min_baseline_multiplier": 2, "payment_count": len(p.edges), "total_minor": p.sum, "threshold_minor": c.SmallPaymentMinor, "baseline_per_window": float64(p.baseline) / 10, "window_seconds": c.StructuringSeconds}, "Repeated small outgoing payments exceeded the configured count and the account’s recent small-payment baseline.")
 	}
 }
 
@@ -313,7 +313,7 @@ func (a *collector) velocity(n *graph.Account, c Config) {
 		t := g.Rows[i]
 		amounts[t.Currency] += t.Amount
 	}
-	a.add(Velocity, n.ID, []string{n.ID}, out, 23, map[string]any{"count": len(out), "baseline_mean": mean, "baseline_variance": variance, "outgoing_minor_by_currency": amounts, "window_seconds": c.VelocitySeconds}, "Outgoing transaction frequency exceeded the recent account baseline and the minimum event count.")
+	a.add(Velocity, n.ID, []string{n.ID}, out, 23, map[string]any{"min_event_count": c.VelocityCount, "min_standard_deviations": 3, "count": len(out), "baseline_mean": mean, "baseline_variance": variance, "outgoing_minor_by_currency": amounts, "window_seconds": c.VelocitySeconds}, "Outgoing transaction frequency exceeded the recent account baseline and the minimum event count.")
 }
 
 func (a *collector) rings(c Config) {
@@ -343,6 +343,6 @@ func (a *collector) rings(c Config) {
 			continue
 		}
 		slices.Sort(edges)
-		a.add(Ring, strings.Join(group, "|"), group, edges, 42, map[string]any{"accounts": len(group), "unique_directed_pairs": len(pairs), "density": density, "window_seconds": c.RingSeconds}, fmt.Sprintf("The %d mutually reachable accounts exchanged funds across %.0f%% of possible directed pairs.", len(group), density*100))
+		a.add(Ring, strings.Join(group, "|"), group, edges, 42, map[string]any{"min_group_size": 4, "max_group_size": 32, "min_density_percent": 55, "accounts": len(group), "unique_directed_pairs": len(pairs), "density": density, "window_seconds": c.RingSeconds}, fmt.Sprintf("The %d mutually reachable accounts exchanged funds across %.0f%% of possible directed pairs.", len(group), density*100))
 	}
 }

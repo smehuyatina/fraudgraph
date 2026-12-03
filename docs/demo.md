@@ -1,22 +1,51 @@
-# Five-minute demonstration
+# Five-minute Computer Networks demo
 
-Before presenting, build and start the console following the README. Keep a browser at Overview and a terminal at the repository root. Start with a fresh demo instance. If demonstrating the Compose configuration, authenticate with the local API token and export the two demo tokens in the terminal.
+## Before class
 
-| Time | Show | Narration |
+Build once, then run the service from the project root.
+
+```sh
+(cd frontend && npm ci && npm run build)
+bash scripts/run-local.sh
+```
+
+Open http://127.0.0.1:8080/#overview. Use an isolated demo instance with the in-memory transaction store. If the default ports are occupied, set `FG_HTTP_ADDR`, `FG_TCP_ADDR` and `FG_UDP_ADDR` to unused loopback addresses. Use the same address values in the terminal that runs the demo client.
+
+To include optional features, start Ollama locally with an installed tool-capable model and set the model name before launching FraudGraph. If a complete Elliptic2 index is available, set its local directory as well.
+
+```sh
+FG_OLLAMA_MODEL=qwen2.5:1.5b FG_ELLIPTIC2_INDEX=/absolute/path/to/index bash scripts/run-local.sh
+```
+
+Preflight both optional features. With no Ollama, the account page returns a rule-based report. With no index, use the recorded lookup screenshot and published benchmark during the talk. The TCP, graph and export steps run without either optional service. Keep the browser on the new instance for the three-transfer demo. Loading 800 fixture transfers or starting the live generator from Overview is a separate demonstration option.
+
+## Walkthrough
+
+| Time | On screen | Say |
 | --- | --- | --- |
-| 0:00–0:40 | Open **Simulation**, choose **Load demo data**, then **Overview**. | “These 800 transactions are synthetic. The dashboard summarizes settled volume, the account risk distribution and current evidence.” |
-| 0:40–1:30 | Open **Alerts center**, expand a circular-flow finding, inspect its transaction IDs and set the status to investigating. | “This alert is a directed route whose transfers arrived in temporal order. The record shows the chain and the reason for review.” |
-| 1:30–2:25 | Focus `AC-00001` in **Graph explorer**. Select a node or edge, enable community outlines and follow an account link. | “I can trace direction, inspect amounts and see which records support a finding.” |
-| 2:25–3:05 | Open account risk breakdown and generate a deterministic report. | “The breakdown shows which signals contributed and which were grouped. The report includes the observed evidence and plausible legitimate explanations.” |
-| 3:05–4:10 | Open **Network monitor**, run `python3 scripts/network-demo.py` and refresh the view if needed. | “TCP acknowledged one accepted transaction and one duplicate. UDP saw a missing sequence and recovered it when the delayed packet arrived.” |
-| 4:10–4:45 | Start the mixed simulator, let the browser update and pause it. | “Both the live generator and the import exercise the same TCP ingestion path. WebSocket revisions update the console.” |
-| 4:45–5:00 | Open **Model evaluation**. | “The metrics come from a chronological synthetic holdout. This evaluates the demo models under measured conditions.” |
+| 0:00–0:45 | Open **Network monitor**. Run `python3 scripts/network-demo.py --cycle --tcp-only`. | “The client sends three synthetic transfers. The server reads each frame and sends an application reply.” |
+| 0:45–1:10 | Compare terminal replies with the monitor. Open one accepted transfer. | “The server accepted three records. The repeat after reconnect was a duplicate, and the zero amount was rejected.” |
+| 1:10–1:50 | Open **Alerts center**, expand the circular flow and show the threshold, risk points and three transfer links. | “This route returns to the first account within the configured time window. It is a reason to review the transfers.” |
+| 1:50–2:35 | Open **Graph Explorer**. Trace from `NET-DEMO-A` to `NET-DEMO-C` in strict chronological order and open one transfer. | “The arrows show who sent each transfer. The timestamps give their order.” |
+| 2:35–3:30 | Open `NET-DEMO-A`, select **Use local AI** and ask “Read the risk score and detection evidence. Explain the circular flow.” Open **Agent activity**. | “The model selects tools. The Go app runs them against this account and uses the returned facts to compose the report.” |
+| 3:30–4:15 | In **Graph Explorer**, click **Elliptic2**. Show the first incoming and outgoing results for cluster `23650`. | “This is a lookup in public Bitcoin research data. The synthetic transfers are still in the demo workspace.” |
+| 4:15–4:50 | Return to Graph Explorer and export the path as JSON or CSV. | “The file records the selected path, timestamps and graph scope.” |
 
-## Hackathon presentation outline
+## Wireshark demonstration
 
-1. **Problem** — transaction monitoring needs explainable evidence and an investigation workflow.
-2. **Architecture** — TCP/UDP, bounded Go processing, directed graph, risk scores and live browser.
-3. **Detection** — show one circular route and its exact transaction evidence. Summarize the other four rules.
-4. **Investigation** — drill into the account, risk contributions and report. Mention the optional local tool assistant.
-5. **Verification** — present latency and throughput with conditions, then show synthetic model precision and recall.
-6. **Next work** — calibrated detectors, dedicated deployment roles and TLS controls, durable alert workflow and large graph evaluation.
+For an isolated synthetic session without a TCP token, capture on **lo0** (macOS) or **lo** (Linux). The capture filter is `tcp port 9090` and the display filter is `tcp.port == 9090`. Change the port in both filters when using a custom listener. If capture permissions are unavailable, open the prepared `FraudGraph TCP Demo.pcap` from the presentation folder. It records the same synthetic client on isolated Linux loopback on port 19134.
+
+1. Start the capture and run `python3 scripts/network-demo.py --cycle --tcp-only`.
+2. Inspect the handshake and use **Follow → TCP Stream**. Switch to **Hex Dump** to see the four-byte big-endian JSON length before each payload.
+3. Find one JSON reply with `"status":"accepted"`. Explain that TCP packet ACKs confirm transport delivery, while this framed reply reports the server's decision.
+4. Change streams to see the reconnect and the duplicate and rejected replies. With `--cycle` and no `--tcp-only`, the script also shows a UDP sequence gap and late-arrival recovery. That extra capture uses UDP 9091.
+
+## What to check before presenting
+
+- [ ] Overview can load the fixed fixture or start and stop the live generator.
+- [ ] The TCP demo receives three accepted replies, one duplicate and one rejection.
+- [ ] Recent TCP events link to stored transfer details.
+- [ ] The circular-flow alert shows its threshold and points.
+- [ ] The chronological path contains two transfers and exports as JSON or CSV.
+- [ ] Ollama shows model-selected calls, or rule-based mode clearly appears.
+- [ ] The Elliptic2 index opens from Overview, or its recorded screenshot is ready.

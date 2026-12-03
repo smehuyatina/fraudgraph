@@ -22,3 +22,7 @@
 - Use the URL fragment as the source of truth for indexed cluster, direction and page. An edge source opens its outgoing neighborhood, and an edge target opens its incoming neighborhood. Keep older cluster-only links compatible with the outgoing first page.
 
 - Pair each rule's recorded detector explanation with a conditional interpretation in the frontend. Keep the original evidence, transfer links and severity together in the alert detail. Graph viewport and selection transitions follow the operating system's reduced-motion setting.
+
+## Final presentation workflow
+
+Reuse the existing TCP import, generator and indexed lookup from Overview. Keep the research graph separate from the synthetic transaction store. Show TCP outcomes before the ACK write and record ACK write errors independently. Keep the agent's visible history limited to executed tools, source, outcome and bounded output.

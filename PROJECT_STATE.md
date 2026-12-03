@@ -54,4 +54,18 @@ Indexed edge rows now link from source clusters to outgoing pages and from targe
 
 The scanner and Graph Explorer release candidate passed clean dependency installs and local CI-equivalent checks, including the PostgreSQL-backed Go suite. The 58-file candidate was published as `5193e1f` in [draft PR #2](https://github.com/smehuyatina/fraudgraph/pull/2). The hosted integration and evaluation checks passed for both push and pull request. The draft awaits review. See [release candidate verification](docs/verification.md#scanner-and-graph-explorer-release-candidate-on-2026-11-30).
 
-Graph Explorer uses a solid canvas and animates viewport controls, selection emphasis and inspector changes. Alert evidence shows the recorded detector explanation and the possible risk for each of the five rules. Chromium verified the updated interface with live synthetic demo data on desktop and mobile, including reduced motion. See [graph motion and alert verification](docs/verification.md#graph-motion-and-alert-explanations-on-2026-12-02).
+Graph Explorer uses a solid canvas and animates viewport controls, selection emphasis and inspector changes. Alert evidence shows the recorded detector explanation and the possible risk for each of the five rules. Chromium verified the updated interface with live synthetic demo data on desktop and mobile, including reduced motion. The update is included in [draft PR #2](https://github.com/smehuyatina/fraudgraph/pull/2) at `144c410`, with all hosted checks passing. See [graph motion and alert verification](docs/verification.md#graph-motion-and-alert-explanations-on-2026-12-02).
+
+Final release review verified the downloaded GitHub archive at `144c410`. All 123 committed file contents matched the local review candidate. The build, browser suite, Go checks and documented launcher passed on the archive. [PR #2](https://github.com/smehuyatina/fraudgraph/pull/2) is open and ready for review, with four successful hosted checks and no merge conflicts.
+
+The final Computer Networks polish adds Overview demo controls, observable TCP message outcomes, explicit rule thresholds and an Agent Activity panel. The five-minute runbook uses a three-transfer synthetic cycle and a duplicate after reconnect. The browser and Ollama checks ran locally. The full Elliptic2 lookup was verified from the existing indexed preview. Starting a fresh indexed process requires a complete index directory. See [final polish verification](docs/verification.md#computer-networks-presentation-polish-on-2026-12-02).
+
+Opening Elliptic2 from Overview or Blockchain Intelligence now loads the first 50 incoming records for cluster 23650 automatically when the index is configured. The result table precedes the lookup form. Verified on the running full index at desktop and mobile widths.
+
+The console uses a grayscale palette. Graph Explorer draws animated white pulses in the direction of visible transfers, emphasizes selected paths and spaces groups of up to eight accounts in a circle. The overlay respects reduced motion and does not intercept graph controls.
+
+Elliptic2 indexed lookup renders a directed graph for the current result page. Parallel transfers share an arrow and retain their transaction IDs in the inspector. Selecting a cluster offers incoming and outgoing lookup links. The durable full index served this view at port 18128.
+
+Graph Explorer can switch from transaction data to the complete local Elliptic2 index. The default cluster view loads both directions, with up to 50 rows per direction per page. Cluster search, direction filters and pagination preserve a shareable Graph Explorer URL.
+
+The defense walkthrough passed on a fresh local service using the permanent Elliptic2 index. PostgreSQL replay passed in a disposable container. A synthetic packet capture from an isolated Linux loopback session was decoded with TShark for the Wireshark demonstration.

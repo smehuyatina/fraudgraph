@@ -10,16 +10,16 @@ import (
 )
 
 func TestSyntheticSignals(t *testing.T) {
-	for _, tc := range []struct{ scenario, kind string }{{"cycle", Cycle}, {"mule", Mule}, {"structuring", Structuring}, {"velocity", Velocity}, {"ring", Ring}} {
+	for _, tc := range []struct{ scenario, kind, threshold string }{{"cycle", Cycle, "max_hops"}, {"mule", Mule, "min_matched_share_percent"}, {"structuring", Structuring, "min_payment_count"}, {"velocity", Velocity, "min_event_count"}, {"ring", Ring, "min_density_percent"}} {
 		t.Run(tc.scenario, func(t *testing.T) {
-			g := simulator.Generator{Config: simulator.Config{Accounts: 128, Rate: 20, Seed: 42, Scenario: tc.scenario, StartAt: time.Now().Add(-time.Hour)}, Prefix: "test"}
+			g := simulator.Generator{Config: simulator.Config{Accounts: 128, Rate: 20, Seed: 42, Scenario: tc.scenario, StartAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)}, Prefix: "test"}
 			var rows []models.Transaction
 			for i := range 40 {
 				tx, _ := g.Next(i)
 				rows = append(rows, tx)
 			}
 			for _, f := range Analyze(graph.Build(rows), Defaults()) {
-				if f.Type == tc.kind && len(f.Transactions) > 0 && len(f.Accounts) > 0 && !f.DetectedAt.IsZero() {
+				if f.Type == tc.kind && len(f.Transactions) > 0 && len(f.Accounts) > 0 && !f.DetectedAt.IsZero() && f.Contribution > 0 && f.Evidence[tc.threshold] != nil {
 					return
 				}
 			}

@@ -39,7 +39,7 @@ export function query(values: Record<string, string | number | undefined>) {
   return '?' + params.toString()
 }
 export const levels: Level[] = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']
-export const colors: Record<Level, string> = { LOW: '#52806d', MEDIUM: '#597d9c', HIGH: '#b18147', CRITICAL: '#a94a59' }
+export const colors: Record<Level, string> = { LOW: '#757575', MEDIUM: '#787878', HIGH: '#878787', CRITICAL: '#5f5f5f' }
 export const integer = (n: number) => new Intl.NumberFormat('en-US').format(n)
 export const compact = (n: number) => new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 export function money(n: number, currency: string, abbreviated = false) {

@@ -267,3 +267,70 @@ test('explains and enforces a failed Elliptic2 quality check', async ({ page }) 
   expect(rejected.status()).toBe(422)
   expect((await rejected.json()).error).toContain('model is blocked from inference')
 })
+
+test('loads the default Elliptic2 records without submitting the search form', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.route('**/api/v1/elliptic2/index', route => route.fulfill({
+    json: { configured: true, index: { rows: 2, version: 1, csv_crc32: '0a0a0a0a' } },
+  }))
+  await page.route('**/api/v1/elliptic2/neighborhood?*', route => {
+    const params = new URL(route.request().url()).searchParams
+    expect(params.get('cluster')).toBe('23650')
+    expect(params.get('direction')).toBe('incoming')
+    return route.fulfill({
+      json: { cluster: '23650', direction: 'incoming', offset: 0,
+        edges: [{ source: '12', target: '23650', transaction_id: '400' },
+          { source: '12', target: '23650', transaction_id: '401' }] },
+    })
+  })
+
+  await page.goto('/#overview')
+  await page.getByRole('link', { name: 'Blockchain Intelligence', exact: true }).click()
+  const records = page.getByRole('table', { name: 'Elliptic2 neighborhood edges' })
+  await expect(records.getByRole('cell', { name: '400' })).toBeVisible()
+  await page.goBack()
+  await page.getByRole('link', { name: 'Open Elliptic2 demo' }).click()
+  await expect(records.getByRole('cell', { name: '400' })).toBeVisible()
+  await expect(page.getByLabel('Directed Elliptic2 cluster graph').locator('canvas').first()).toBeVisible()
+  await page.getByLabel('Inspect graph element').selectOption('pair:0')
+  const details = page.getByLabel('Elliptic2 graph details')
+  await expect(details.getByText('2 transfers on this page', { exact: false })).toBeVisible()
+  await expect(details.getByText('401', { exact: true })).toBeVisible()
+  await expect.poll(() => page.locator('.graph-pulses').evaluate((canvas: HTMLCanvasElement) => canvas.width)).toBeGreaterThan(300)
+  expect(errors).toEqual([])
+})
+
+test('explores both directions of the complete Elliptic2 index inside Graph Explorer', async ({ page }) => {
+  const peer = '18446744073709551615'
+  await page.route('**/api/v1/elliptic2/index', route => route.fulfill({
+    json: { configured: true, index: { rows: 102, version: 1, csv_crc32: '0a0a0a0a' } },
+  }))
+  await page.route('**/api/v1/elliptic2/neighborhood?*', route => {
+    const params = new URL(route.request().url()).searchParams
+    const cluster = params.get('cluster')
+    const direction = params.get('direction')
+    const offset = Number(params.get('offset'))
+    const incoming = direction === 'incoming'
+    const rows = incoming && offset === 0 ? 50 : 1
+    return route.fulfill({ json: { cluster, direction, offset, next_offset: rows === 50 ? 50 : undefined,
+      edges: Array.from({ length: rows }, (_, i) => ({
+        source: incoming ? '12' : cluster, target: incoming ? cluster : '27',
+        transaction_id: String((incoming ? 400 : 500) + offset + i),
+      })),
+    } })
+  })
+  await page.goto('/#graph')
+  await page.getByRole('link', { name: 'Elliptic2', exact: true }).click()
+  await expect(page.getByLabel('Direction')).toHaveValue('both')
+  await expect(page.getByLabel('Elliptic2 graph details')).toContainText('51 transfers')
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await expect(page).toHaveURL(/#graph\/23650\?dataset=elliptic2&direction=both&offset=50$/)
+  await expect(page.getByRole('cell', { name: '450', exact: true })).toBeVisible()
+  await page.getByLabel('Cluster ID').fill(peer)
+  await page.getByRole('button', { name: 'Find edges' }).click()
+  await expect(page).toHaveURL(new RegExp('#graph/' + peer + '\\?dataset=elliptic2&direction=both$'))
+  await expect(page.getByLabel('Inspect graph element')).toHaveValue('cluster:' + peer)
+  await page.getByRole('link', { name: 'Transaction graph', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Transaction graph' })).toBeVisible()
+})

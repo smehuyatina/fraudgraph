@@ -11,14 +11,17 @@ import (
 
 func TestScopedTools(t *testing.T) {
 	for _, tc := range []struct {
-		name, first, second string
-		success             bool
-		calls               int32
+		name, first, second, third string
+		success                    bool
+		calls                      int32
 	}{
-		{"allowed", `{"name":"get_risk_score","arguments":{}}`, `{"focus":"risk"}`, true, 1},
-		{"unknown", `{"name":"run_command","arguments":{}}`, "", false, 0},
-		{"foreign account", `{"name":"get_risk_score","arguments":{"account":"different"}}`, "", false, 0},
-		{"fabricated output", `{"name":"get_risk_score","arguments":{}}`, `{"focus":"risk","transaction":"made-up"}`, false, 1},
+		{"allowed", `{"name":"get_risk_score","arguments":{}}`, `{"focus":"risk"}`, "", true, 1},
+		{"unknown", `{"name":"run_command","arguments":{}}`, "", "", false, 0},
+		{"foreign account", `{"name":"get_risk_score","arguments":{"account":"different"}}`, "", "", false, 0},
+		{"fabricated output", `{"name":"get_risk_score","arguments":{}}`, `{"focus":"risk","transaction":"made-up"}`, "", false, 1},
+		{"additional evidence", `{"name":"get_risk_score","arguments":{}}`, `{"focus":"risk","additional_tools":["get_detection_evidence"]}`, `{"focus":"evidence"}`, true, 2},
+		{"repeated evidence", `{"name":"get_risk_score","arguments":{}}`, `{"focus":"risk","additional_tools":["get_risk_score"]}`, "", false, 1},
+		{"too many additional tools", `{"name":"get_risk_score","arguments":{}}`, `{"focus":"risk","additional_tools":["get_detection_evidence","get_account_details","get_transaction_history"]}`, "", false, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var count atomic.Int32
@@ -41,7 +44,11 @@ func TestScopedTools(t *testing.T) {
 					w.Write([]byte(`{"message":{"tool_calls":[{"function":` + tc.first + `}]}}`))
 					return
 				}
-				json.NewEncoder(w).Encode(map[string]any{"message": message{Role: "assistant", Content: tc.second}})
+				content := tc.second
+				if len(request.Messages) > 5 {
+					content = tc.third
+				}
+				json.NewEncoder(w).Encode(map[string]any{"message": message{Role: "assistant", Content: content}})
 			}))
 			defer server.Close()
 			a, err := New(server.URL, "test")
@@ -49,12 +56,19 @@ func TestScopedTools(t *testing.T) {
 				t.Fatal(err)
 			}
 			focus, calls, err := a.Assist(context.Background(), "investigate", map[string]func() any{
-				"get_risk_score": func() any { count.Add(1); return 18 },
+				"get_risk_score":         func() any { count.Add(1); return 18 },
+				"get_detection_evidence": func() any { count.Add(1); return "alert" },
 			})
 			if (err == nil) != tc.success || count.Load() != tc.calls {
 				t.Fatal(focus, calls, err, count.Load())
 			}
-			if tc.success && (focus != "risk" || len(calls) != 1 || calls[0].Evidence != 18) {
+			if int32(len(calls)) != tc.calls || (len(calls) > 0 && (calls[0].Source != "model" || calls[0].Status != "completed" || calls[0].Evidence != 18)) {
+				t.Fatal("incorrect trace", calls)
+			}
+			if tc.calls == 2 && (calls[1].Name != "get_detection_evidence" || calls[1].Evidence != "alert" || focus != "evidence") {
+				t.Fatal(focus, calls)
+			}
+			if tc.success && tc.calls == 1 && focus != "risk" {
 				t.Fatal(focus, calls)
 			}
 		})

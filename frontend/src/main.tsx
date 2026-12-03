@@ -12,6 +12,7 @@ const Intelligence = lazy(() => import('./pages/Intelligence'))
 const Scans = lazy(() => import('./pages/Scans'))
 const Datasets = lazy(() => import('./pages/Datasets'))
 const Graph = lazy(() => import('./pages/Graph'))
+const Elliptic2Explorer = lazy(() => import('./pages/Elliptic2Neighborhood').then(module => ({ default: module.Elliptic2Explorer })))
 const Overview = lazy(() => import('./pages/Overview').then(module => ({ default: module.Overview })))
 
 const navigation = [
@@ -69,7 +70,7 @@ function App() {
       <nav aria-label="Primary">{navigation.map(group => <div className="nav-group" key={group.name}><p>{group.name}</p>
         {group.links.map(([href, label, Icon]) => <a href={'#' + href} key={href} className={href === view ? 'selected' : ''} aria-current={href === view ? 'page' : undefined}><Icon size={15} strokeWidth={1.75} />{label}</a>)}
       </div>)}</nav>
-      <div className="sidebar-footer"><span className="sandbox-icon"><FlaskConical size={15} /></span><div><b>Demo workspace</b><small>Synthetic data</small></div></div>
+      <div className="sidebar-footer"><span className="sandbox-icon"><FlaskConical size={15} /></span><div><b>Demo workspace</b><small>Local investigation</small></div></div>
     </aside>
     <div className="workspace">
       <div className="topbar"><div className="breadcrumb"><span>Workspace</span><span>/</span><b>{name}</b></div>
@@ -89,8 +90,10 @@ function App() {
           : view === 'threat-intelligence' ? <Intelligence key={key} id={id} auth={auth} />
           : view === 'scan-history' || view === 'investigation-reports' ? <Scans key={key} id={id} auth={auth} reports={view === 'investigation-reports'} />
           : view === 'data-scanner' || view === 'dataset-library' || view === 'banking-intelligence' || view === 'blockchain-intelligence' ? <Datasets key={view} library={view !== 'data-scanner'} banking={view === 'banking-intelligence'} blockchain={view === 'blockchain-intelligence'} initialCluster={id} lookupQuery={routeQuery} auth={auth} />
-          : view === 'graph' ? <Graph key={key + '?' + routeQuery} id={id} graphQuery={routeQuery} version={version} />
-          : <Overview version={version} network={network} />}</Suspense>
+          : view === 'graph' ? (new URLSearchParams(routeQuery).get('dataset') === 'elliptic2'
+            ? <Elliptic2Explorer cluster={id} lookupQuery={routeQuery} auth={auth} />
+            : <Graph key={key + '?' + routeQuery} id={id} graphQuery={routeQuery} version={version} />)
+          : <Overview version={version} auth={auth} network={network} refresh={update} />}</Suspense>
         <footer className="main-footer"><span><CircleDot size={13} /> FraudGraph</span><span>Risk indicators require investigation</span></footer>
       </main>
     </div>

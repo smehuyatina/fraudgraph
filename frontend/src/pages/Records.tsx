@@ -76,7 +76,7 @@ export function Accounts({ id, version }: { id: string; version: string }) {
   const rows = useData<Page<Transaction>>(id ? '/accounts/' + encodeURIComponent(id) + '/transactions?limit=25&offset=' + offset : null, version)
   const d = detail.data
   async function investigate() {
-    setBusy(true); setReportError(undefined)
+    setBusy(true); setReport(undefined); setReportError(undefined)
     try { setReport(await post('/investigations', { account_id: id, question, use_ai: localAI })) }
     catch (e) { setReportError(e as Error) }
     finally { setBusy(false) }
@@ -100,7 +100,13 @@ export function Accounts({ id, version }: { id: string; version: string }) {
     <Panel><PanelHeader title="Detected patterns" />{d.detections.length ? d.detections.map(f => <details className="alert-row" key={f.id}><summary><ChevronRight size={14} aria-hidden="true" /><strong>{human(f.type)}</strong></summary><div className="panel-body"><Evidence finding={f} /></div></details>) : <Empty>No active findings for this account.</Empty>}</Panel>
     <Panel className="research-heading"><PanelHeader title="Investigation report" detail="Summarize the available evidence and review uncertainty." />
       <div className="panel-body"><div className="toolbar flush"><input aria-label="Investigation question" maxLength={512} placeholder="Optional investigation question" value={question} onChange={e => setQuestion(e.target.value)} /><label className="toggle"><input type="checkbox" checked={localAI} onChange={e => setLocalAI(e.target.checked)} />Use local AI</label><button className="button primary" disabled={busy} onClick={() => void investigate()}>{busy ? 'Collecting evidence…' : 'Generate report'}</button></div><Problem error={reportError} />
-      {report && <div className="report"><span className="chip">{human(report.mode)}</span><p>{report.summary}</p>{report.limitations?.map(value => <p key={value} className="muted">{value}</p>)}{report.evidence.map(f => <details key={f.id}><summary>{human(f.type)} · {f.id}</summary><Evidence finding={f} /></details>)}{report.tool_calls?.map(call => <details key={call.name}><summary>{human(call.name)}</summary><pre>{JSON.stringify(call.evidence, null, 2)}</pre></details>)}</div>}</div>
+      {report && <div className="report"><span className="chip">{human(report.mode)}</span><p>{report.summary}</p>{report.limitations?.map(value => <p key={value} className="muted">{value}</p>)}{report.evidence.map(f => <details key={f.id}><summary>{human(f.type)} · {f.id}</summary><Evidence finding={f} /></details>)}<details className="agent-activity"><summary>Agent activity · {report.tool_calls?.filter(call => call.source === 'model').length ?? 0} model tool calls</summary>
+        <p className="muted">Observable tool actions and results for this report.</p>
+        {report.tool_calls?.map(call => <details key={call.source + ':' + call.name}>
+          <summary>{human(call.name)} · {call.source === 'model' ? 'Model selected' : 'Rule-based report'} · {human(call.status)}</summary>
+          {call.evidence !== undefined && call.evidence !== null && <pre>{JSON.stringify(call.evidence, null, 2)}</pre>}
+        </details>)}
+      </details></div>}</div>
     </Panel></>}
     <Panel><PanelHeader title="Transaction history" /><TxTable rows={rows.data?.items || []} detailed /><Pagination offset={offset} total={rows.data?.total || 0} limit={25} onChange={setOffset} /></Panel>
   </>

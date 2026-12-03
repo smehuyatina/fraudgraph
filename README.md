@@ -11,7 +11,7 @@ Requires Go **1.27.4 or later**, Node **24** with npm and macOS or Linux. Use th
 bash scripts/run-local.sh
 ```
 
-Open [the console](http://127.0.0.1:8080). Under **Simulation**, choose **Load demo data** for 800 reproducible synthetic events, or start a live run and watch **Overview** and **Network monitor** update. On a fresh start the in-memory dataset is empty.
+Open [the console](http://127.0.0.1:8080). In **Overview**, choose **Load demo data** for 800 reproducible synthetic events or **Start live simulation** to generate a live TCP stream. **Open Elliptic2 demo** opens a sample cluster lookup when the local index is configured. On a fresh start the in-memory dataset is empty.
 
 Use **Data Scanner** to upload or resume a dataset and run compatible offline profiles. See [scanner setup and limits](docs/scanner.md).
 
@@ -58,6 +58,7 @@ With a native PostgreSQL install, pass a dedicated database URL via `FG_DATABASE
 | `FG_HTTP_ADDR` | `127.0.0.1:8080` |
 | `FG_TCP_ADDR`, `FG_UDP_ADDR` | `127.0.0.1:9090`, `127.0.0.1:9091` |
 | `FG_API_TOKEN`, `FG_TCP_TOKEN` | Optional on loopback. Non-loopback HTTP and TCP listeners each require their configured token of 24–256 bytes. |
+| `FG_ELLIPTIC2_INDEX` | Optional directory of a built Elliptic2 background index. See the [scanner guide](docs/scanner.md). |
 | `FG_DATABASE_URL` | In-memory mode when absent |
 | `FG_WEB_ROOT`, `FG_MODEL_REPORT` | Static frontend directory and offline report path. `scripts/run-local.sh` supplies both. |
 | `FG_DETECTION_CONFIG`, `FG_RISK_CONFIG` | Validated JSON overrides, loaded at startup |

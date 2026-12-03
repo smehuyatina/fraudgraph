@@ -62,8 +62,12 @@ export function Evidence({ finding }: { finding: Finding }) {
       <div><dt>Why it matters</dt><dd>{findingRisks.get(finding.type) ??
         'Review the attached evidence and the purpose of the transfers to assess the risk.'}</dd></div>
     </dl>
+    <dl className="facts"><div><dt>Rule</dt><dd>{human(finding.type)}</dd></div>
+      <div><dt>Rule risk points</dt><dd>+{finding.risk_contribution}</dd></div></dl>
     <p className="finding-note">This pattern calls for review. Confirm the context before drawing a conclusion.</p>
+    <h3>Measurements and rule thresholds</h3>
     <dl className="facts">{Object.entries(finding.evidence).map(([key, value]) => <div key={key}><dt>{human(key)}</dt><dd className="mono">{typeof value === 'number' ? Number(value.toPrecision(6)).toLocaleString('en-US') : typeof value === 'object' ? JSON.stringify(value) : String(value)}</dd></div>)}</dl>
+    <h3>Triggering transactions</h3>
     <div className="chips">{finding.transactions.map(id => <a className="chip mono" key={id} href={'#transactions/' + id}>{id}</a>)}</div>
   </div>
 }

@@ -4,17 +4,17 @@ import { ArrowLeft, ArrowRight, Crosshair, Focus, Link, Minus, Network, Plus, Ro
 import { Empty, Heading, Panel, PanelHeader, Problem, Severity } from '../components/ui'
 import { useData } from '../hooks/useData'
 import { dateTime, human, integer, levels, money, query } from '../services/api'
+import { animateTransfers, reducedMotionQuery } from '../services/graphMotion'
 import { exportGraphPath } from '../services/graphPathExport'
 import type { GraphData, GraphNode, TraceRequest, Transaction } from '../types'
 import { findChronologicalPath, findTransferPath, GraphTrace } from './GraphTrace'
 
-const communities = ['#b59af1', '#79bdb2', '#809fe0', '#cc92b8', '#a8b477', '#d49b7d']
-const graphColors = { LOW: '#828796', MEDIUM: '#89a9d6', HIGH: '#e2aa73', CRITICAL: '#ef8697' }
-const accent = '#ad98f2'
-const evidenceColor = '#e3a879'
-const pathColor = '#8cd9e9'
+const communities = ['#a6a6a6', '#aeaeae', '#9d9d9d', '#a1a1a1', '#adadad', '#a5a5a5']
+const graphColors = { LOW: '#878787', MEDIUM: '#a5a5a5', HIGH: '#b2b2b2', CRITICAL: '#9e9e9e' }
+const accent = '#ffffff'
+const evidenceColor = '#b1b1b1'
+const pathColor = '#f0f0f0'
 const historyLimit = 80
-const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
 const nodeKey = (id: string) => 'node:' + id
 const edgeKey = (id: string) => 'edge:' + id
 const communityColor = (label: string) => communities[Array.from(label).reduce((sum, char) => (31 * sum + char.charCodeAt(0)) % communities.length, 0)]
@@ -228,6 +228,8 @@ export default function Graph({ id, graphQuery, version }: { id: string; graphQu
     setUntil(appliedUntil)
   }, [appliedSince, appliedUntil])
 
+  const pulses = useRef<HTMLCanvasElement>(null)
+
   useEffect(() => {
     const container = canvas.current
     if (!container || !data?.nodes.length) return
@@ -247,32 +249,34 @@ export default function Graph({ id, graphQuery, version }: { id: string; graphQu
         { selector: 'node, edge', style: { 'transition-duration': duration(), 'transition-timing-function': 'ease-out' } },
         { selector: 'node', style: { 'transition-property': 'opacity, background-color, border-color, overlay-opacity',
           'background-color': 'data(color)', width: 'data(size)', height: 'data(size)',
-          label: 'data(label)', color: '#d3cddb', 'font-family': 'IBM Plex Mono, monospace', 'font-size': 10,
-          'text-margin-y': 6, 'text-valign': 'bottom', 'text-outline-color': '#191822', 'text-outline-width': 2,
+          label: 'data(label)', color: '#cfcfcf', 'font-family': 'IBM Plex Mono, monospace', 'font-size': 10,
+          'text-margin-y': 6, 'text-valign': 'bottom', 'text-outline-color': '#191919', 'text-outline-width': 2,
           'min-zoomed-font-size': 6 } },
         { selector: 'node.community', style: { 'border-width': 1.5, 'border-color': 'data(community)' } },
         { selector: 'edge', style: { 'transition-property': 'opacity, line-color, target-arrow-color, width',
-          'curve-style': 'bezier', 'line-color': '#877c9b', 'target-arrow-color': '#877c9b',
+          'curve-style': 'bezier', 'line-color': '#818181', 'target-arrow-color': '#818181',
           'target-arrow-shape': 'triangle', width: 1.25, opacity: .62, 'arrow-scale': .64, 'overlay-padding': 6 } },
         { selector: 'edge.connection', style: { 'curve-style': 'unbundled-bezier', 'control-point-distances': edge => edge.data('lane'), 'control-point-weights': 0.5 } },
         { selector: 'edge.loop', style: { 'control-point-step-size': edge => edge.data('loopStep') } },
-        { selector: 'edge.evidence', style: { 'line-color': evidenceColor, 'target-arrow-color': evidenceColor, opacity: .86 } },
+        { selector: 'edge.evidence', style: { 'line-color': evidenceColor, 'target-arrow-color': evidenceColor, 'line-style': 'dashed', opacity: .86 } },
         { selector: '.dimmed', style: { opacity: .13, 'text-opacity': 0 } },
-        { selector: 'edge.traced', style: { opacity: 1, 'line-color': pathColor, 'target-arrow-color': pathColor, width: 2.5, 'z-index': 5 } },
+        { selector: 'edge.traced', style: { opacity: 1, 'line-style': 'solid', 'line-color': pathColor, 'target-arrow-color': pathColor, width: 2.5, 'z-index': 5 } },
         { selector: 'node.traced', style: { 'border-width': 2, 'border-color': pathColor, 'z-index': 6 } },
         { selector: 'node.anchor, node.active', style: { 'border-width': 2.5, 'border-color': accent } },
         { selector: 'node.active', style: { 'background-color': accent, 'overlay-color': accent, 'overlay-opacity': .18, 'overlay-padding': 8, 'z-index': 8 } },
         { selector: 'edge.active', style: { opacity: 1, 'line-color': accent, 'target-arrow-color': accent, width: 2.5,
-          label: 'data(label)', 'font-size': 11, color: '#f3eaff', 'font-family': 'IBM Plex Mono, monospace',
-          'text-outline-width': 3, 'text-outline-color': '#191822', 'z-index': 7 } },
+          label: 'data(label)', 'font-size': 11, color: '#ededed', 'font-family': 'IBM Plex Mono, monospace',
+          'text-outline-width': 3, 'text-outline-color': '#191919', 'z-index': 7 } },
       ],
       layout: { name: 'preset', fit: false },
     })
-    cy.elements('node, edge.layout-link').layout({
-      name: 'cose', animate: false, fit: false, idealEdgeLength: 112, nodeRepulsion: 5200, numIter: 450,
-    }).run()
+    const layout = data.nodes.length <= 8
+      ? { name: 'circle' as const, radius: Math.max(60, Math.min(cy.width(), cy.height()) * .27) }
+      : { name: 'cose' as const, idealEdgeLength: 112, nodeRepulsion: 5200, numIter: 450 }
+    cy.elements('node, edge.layout-link').layout({ ...layout, animate: false, fit: false }).run()
     core.current = cy
     fitGraph(cy)
+    const stopPulses = pulses.current ? animateTransfers(cy, pulses.current, motion) : undefined
     const updateMotion = () => {
       cy.stop(true, true)
       cy.style().selector('node, edge').style({ 'transition-duration': duration() }).update()
@@ -293,6 +297,7 @@ export default function Graph({ id, graphQuery, version }: { id: string; graphQu
     })
     resize.observe(container)
     return () => {
+      stopPulses?.()
       motion.removeEventListener('change', updateMotion)
       resize.disconnect()
       cy.destroy()
@@ -358,7 +363,7 @@ export default function Graph({ id, graphQuery, version }: { id: string; graphQu
   }
   return <>
     <Heading title="Graph explorer" subtitle="Trace transfers and inspect the records behind each account and connection."
-      actions={<button className="button secondary" onClick={() => setLocal(n => n + 1)}><RotateCw size={15} />Refresh graph</button>} />
+      actions={<><a className="button secondary" href="#graph?dataset=elliptic2">Elliptic2</a><button className="button secondary" onClick={() => setLocal(n => n + 1)}><RotateCw size={15} />Refresh graph</button></>} />
     <Problem error={result.error} />
     <Panel className="graph-panel">
       <PanelHeader title="Transaction graph" detail={data ? data.nodes.length + ' accounts · ' + data.edges.length + ' settled transfers shown' : 'Settled transfers and account relationships'}
@@ -395,6 +400,7 @@ export default function Graph({ id, graphQuery, version }: { id: string; graphQu
       <div className="graph-layout" onKeyDown={e => { if (e.key === 'Escape') select('') }}>
         <div className="graph-box">
           <div className="graph-canvas" ref={canvas} aria-label="Directed transaction graph" />
+          <canvas className="graph-pulses" ref={pulses} aria-hidden="true" />
           {!data?.nodes.length && <div className="graph-blank"><Network size={26} /><span>{data || result.error ? 'No accounts in this view.' : 'Loading graph…'}</span></div>}
           <div className="graph-controls"><button aria-label="Zoom in" className="icon-button" onClick={() => zoom(1.25)}><Plus size={16} /></button><button aria-label="Zoom out" className="icon-button" onClick={() => zoom(.8)}><Minus size={16} /></button><button aria-label="Fit graph" className="icon-button" onClick={() => { if (core.current) fitGraph(core.current, undefined, true) }}><Focus size={16} /></button></div>
         </div>

@@ -20,7 +20,7 @@ export default defineConfig({
     env: {
       FG_HTTP_ADDR: '127.0.0.1:18080', FG_TCP_ADDR: '127.0.0.1:19090', FG_UDP_ADDR: '127.0.0.1:19091',
       FG_DATASET_ROOT: datasetTestRoot, FG_ELLIPTIC2_INDEX: '',
-      CHAINABUSE_API_KEY: '',
+      CHAINABUSE_API_KEY: '', FG_OLLAMA_MODEL: '',
       FG_WEB_ROOT: fileURLToPath(new URL('./dist', import.meta.url)),
     },
     url: baseURL + '/healthz',

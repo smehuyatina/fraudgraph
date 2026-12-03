@@ -33,3 +33,9 @@ The optional Go `ellipticindex` tool builds a local index directly from the ZIP6
 The local server can open a configured Elliptic2 index once at startup for read-only neighborhood requests. The API uses the shared token, rate limit and deadline and reads one direction for one cluster per request. JSON IDs are decimal strings and each API response contains at most 1,024 edges. The scanner and Blockchain Intelligence pages request one 50-row page at a time. Their URL fragment carries the selected cluster, direction and row offset. Index ownership belongs to the server process and is independent of transaction ingestion, scan jobs and inference.
 
 Research Mode links carry a cluster ID as a decimal string in the Blockchain Intelligence fragment. The browser checks index status before requesting the first outgoing page. The indexed panel displays source information from the manifest. The research report continues to show its own uploaded edge source.
+
+## Presentation controls and observable activity
+
+Overview delegates the fixed synthetic import and live generator to their existing API routes. Its Elliptic2 shortcut opens an independent indexed lookup on cluster 23650. TCP outcome counters and the 32-event history belong to the network service and reach the console through the same HTTP and WebSocket snapshots as UDP telemetry. The history is in memory and records transaction IDs only when they match the transaction ID format.
+
+Ollama selects tools scoped to one account. After its initial selection, the model can request up to two unused read-only tools in one additional round. The server enforces a 42-second overall model deadline. The investigation API labels actual model-selected actions separately from evidence reads used to render the deterministic fallback.
